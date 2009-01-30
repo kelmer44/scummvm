@@ -19,6 +19,8 @@
  *
  */
 
+#include "common/debug.h"
+
 #include "comet/pak.h"
 
 void readPakInfo(pakInfoStruct* pPakInfo, Common::File &file) {
