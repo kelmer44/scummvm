@@ -43,11 +43,10 @@
 #include "engines/engine.h"
 
 #include "comet/console.h"
+#include "comet/detection.h"
 #include "comet/inventory.h"
 
 namespace Comet {
-
-struct CometGameDescription;
 
 class Dialog;
 class Screen;
@@ -78,18 +77,6 @@ class TextReader;
 class TextResource;
 class FontResource;
 class SystemMouseCursor;
-
-enum CometGameID {
-	GID_COMET	= 0,	// Shadow of the Comet
-	GID_MUSEUM	= 1		// Lovecraft Museum
-};
-
-enum CometGameFeatures {
-	GF_DEMO				= 1 << 0,
-	GF_CD				= 1 << 1,
-	GF_CD_COMPRESSED	= 1 << 2,
-	GF_FLOPPY			= 1 << 3
-};
 
 enum {
 	kDirectionUp		= 3,
@@ -132,17 +119,6 @@ struct Beam {
 
 typedef Common::Array<Common::Point> PointArray;
 
-// Engine Debug Flags
-enum {
-	kDebugResource	= (1 << 0),
-	kDebugAnimation	= (1 << 1),
-	kDebugSaveLoad	= (1 << 2),
-	kDebugScript	= (1 << 3),
-	kDebugText		= (1 << 4),
-	kDebugCollision	= (1 << 5),
-	kDebugScreen	= (1 << 6)
-};
-
 class Verbs {
 public:
 	Verbs() {
@@ -183,8 +159,6 @@ public:
 	uint32 getGameID() const;
 	uint32 getFeatures() const;
 	Common::Language getLanguage() const;
-	Common::Platform getPlatform() const;
-	uint16 getVersion() const;
 	const Common::String& getTargetName() const { return _targetName; }
 	bool isFloppy() const { return getFeatures() & GF_FLOPPY; }
 
