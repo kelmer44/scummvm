@@ -85,7 +85,7 @@ bool CometConsole::Cmd_DumpResource(int argc, const char **argv) {
 	Common::String outFileName;
 	outFileName = outFileName.format("%s-%03d.dump", argv[1], resourceNum);
 	Common::DumpFile *outFile = new Common::DumpFile();
-	outFile->open(outFileName);
+	outFile->open(Common::Path(outFileName));
 	outFile->write(buf, size);
 	outFile->flush();
 	outFile->close();
