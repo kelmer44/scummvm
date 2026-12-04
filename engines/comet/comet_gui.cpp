@@ -1085,7 +1085,7 @@ int GuiOptionsMenu::nextLanguage(int index, int action, const bool available[5])
 	return index;
 }
 
-void GuiOptionsMenu::languagesAvailable(bool available[5]) {
+void GuiOptionsMenu::languagesAvailable(const CometEngine *vm, bool available[5]) {
 	for (int i = 0; i < 5; i++) {
 		Common::String file;
 		file += CometEngine::languageLetter(languageOfIndex(i));
@@ -1252,7 +1252,7 @@ int GuiOptionsMenu::run() {
 	currMusicVolumeDiv = options.music;
 	textSpeed = ConfMan.getInt("text_speed");
 	bool languageAvailable[5];
-	languagesAvailable(languageAvailable);
+	languagesAvailable(_vm, languageAvailable);
 
 	_vm->_input->waitForKeys();
 
