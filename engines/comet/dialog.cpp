@@ -53,7 +53,7 @@ void Dialog::start(Script *script) {
 
 	_textX = script->readByte() * 2;
 	_textY = script->readByte();
-	
+
 	if (_vm->_talkText->getTalkieMode() == 2) {
 		_textX = 8;
 		_textY = 16;
@@ -167,7 +167,7 @@ void Dialog::update() {
 		if (_vm->isFloppy())
 			_vm->_input->waitForLastKeyRelease();
 	}
-	
+
 }
 
 void Dialog::drawTextBubbles() {

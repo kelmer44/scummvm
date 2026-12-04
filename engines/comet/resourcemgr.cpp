@@ -96,7 +96,7 @@ byte *PakResourceLoader::load(const char *filename, int index, uint32 &dataSize)
 	}
 
 	fd.close();
-	
+
 	return data;
 }
 
@@ -113,17 +113,17 @@ byte *CC4ResourceLoader::load(const char *filename, int index, uint32 &dataSize)
 	Common::File fd;
 	uint32 offset, nextOffset, firstOffset;
 	byte *data = NULL;
-	
+
 	if (!fd.open(filename))
 		error("CC4ResourceLoader::load() Could not open %s", filename);
 
 	firstOffset = fd.readUint32LE();
 	fd.seek(index * 4);
 	offset = fd.readUint32LE();
-	
+
 	if ((uint32)fd.pos() < firstOffset)
 		nextOffset = fd.readUint32LE();
-	else		
+	else
 		nextOffset = fd.size();
 
 	dataSize = nextOffset - offset;
@@ -131,7 +131,7 @@ byte *CC4ResourceLoader::load(const char *filename, int index, uint32 &dataSize)
 
 	fd.seek(offset);
 	fd.read(data, dataSize);
-	
+
 	return data;
 }
 
@@ -149,7 +149,7 @@ byte *NarResourceLoader::load(const char *filename, int index, uint32 &dataSize)
 	uint32 offset, nextOffset = 0, firstOffset;
 	byte *data = NULL;
 	dataSize = 0;
-	
+
 	if (!fd.open(filename))
 		error("NarResourceLoader::load() Could not open %s", filename);
 
@@ -159,26 +159,26 @@ byte *NarResourceLoader::load(const char *filename, int index, uint32 &dataSize)
 
 	fd.seek(index * 4);
 	offset = fd.readUint32LE();
-	
+
 	if (offset > 0) {
-		
+
 		if ((uint32)fd.pos() < firstOffset) {
 			do {
 				nextOffset = fd.readUint32LE();
 			} while (nextOffset == 0 && (uint32)fd.pos() < firstOffset);
 		}
-		
+
 		if (nextOffset == 0)
 			nextOffset = fd.size();
-	
+
 		dataSize = nextOffset - offset - 1;
 		data = (byte*)malloc(dataSize);
-	
+
 		fd.seek(offset);
 		fd.read(data, dataSize);
 
 	}
-		
+
 	return data;
 
 }
