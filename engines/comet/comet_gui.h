@@ -256,7 +256,6 @@ protected:
 
 struct SavegameItem {
 	Common::String description;
-	Common::String filename;
 };
 
 class GuiSaveLoadMenu : public GuiPage {
