@@ -239,8 +239,6 @@ public:
 	int _textColorFlag;
 	bool _itemInSight;
 
-	int _portraitTalkCounter, _portraitTalkAnimNumber;
-
 	int16 _scriptRandomValue;
 
 	Verbs _verbs;
@@ -346,7 +344,6 @@ public:
 
 	// Save/load
 
-	bool _isSaveAllowed;
 	// Saving and loading are blocked inside a screen or wait with a loop of its own, where the original cannot open its menu.
 	bool _saveBlocked = false;
 	// Set while the game's own menu shows the ScummVM save or load dialog
@@ -407,11 +404,6 @@ public:
 public:
 	// Misc
 	int calcDirection(int fromX, int fromY, int toX, int toY);
-
-protected:
-
-private:
-	CometConsole *_console;
 };
 
 } // End of namespace Comet
