@@ -27,6 +27,8 @@
 
 // Based on gunzip.c by Pasi Ojala from http://www.cs.tut.fi/~albert/Dev/gunzip/
 
+namespace Comet {
+
 byte DecompressImplode::readByte() {
 	return _source->readByte();
 }
@@ -164,3 +166,5 @@ int DecompressImplode::decompress(Common::ReadStream *source, int flags, int siz
 	flush();
 	return 0;
 }
+
+} // End of namespace Comet
