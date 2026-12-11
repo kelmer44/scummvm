@@ -31,6 +31,7 @@ namespace Comet {
 
 class Inventory {
 public:
+	static const int kItemCount = 256;
 	Inventory();
 	void clear();
 	int16 getStatus(int itemIndex);
@@ -46,7 +47,7 @@ public:
 	void buildItems(Common::Array<uint16> &items, int &firstItem, int &currentItem);
 	void sync(Common::Serializer &s);
 protected:
-	int16 _itemStatus[256];
+	int16 _itemStatus[kItemCount];
 	int _currentItem;
 	int _itemIndex;
 };
