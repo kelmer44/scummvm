@@ -30,6 +30,7 @@
 #include "comet/comet_gui.h"
 #include "comet/console.h"
 #include "comet/input.h"
+#include "comet/pointclick.h"
 #include "comet/music.h"
 #include "comet/resource.h"
 #include "comet/screen.h"
@@ -324,8 +325,12 @@ int GuiInventory::run() {
 		case kIAUse:
 			_vm->_inventory.resetStatus();
 			_vm->_inventory.selectItem(items[currentItem]);
+			// With point and click a click takes the item in hand, to be used on something in the room. Not
+			// the notebook (item 0), which is read at once
+			if (_vm->_pointClick && inventoryAction == kIAUse && key != Common::KEYCODE_u && items[currentItem] != 0)
+				_vm->_pointClick->holdItem(items[currentItem]);
 			// Return just selects, U actually uses the item
-			if (inventoryAction == kIAUse)
+			else if (inventoryAction == kIAUse)
 				_vm->_inventory.requestUseSelectedItem();
 			inventoryStatus = 1;
 			break;

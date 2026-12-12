@@ -196,8 +196,10 @@ Common::Error CometEngine::loadGameStream(Common::SeekableReadStream *stream) {
 
 // Everything needed after loading a loaded state, basically restoring the scene, scripts, background, sprites and palette
 void CometEngine::finishLoadedState() {
-	if (_pointClick)
+	if (_pointClick) {
 		_pointClick->reset();
+		_pointClick->dropItem();
+	}
 
 	// Restore the original game palette if it was modified
 	if (_paletteStatus != 0) {

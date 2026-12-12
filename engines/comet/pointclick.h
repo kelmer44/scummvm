@@ -44,6 +44,10 @@ public:
 	void drawHoverLabel();
 	// Shows what a click would do as the cursor; false if there is nothing to show
 	bool setHoverCursor();
+	// An item taken from the inventory screen follows the mouse until it is used or put away
+	void holdItem(int itemIndex) { _heldItem = itemIndex; }
+	void dropItem() { _heldItem = -1; }
+	bool isHoldingItem() const { return _heldItem >= 0; }
 	// Whether the hero is free to be told what to do, so that the right button picks among actions
 	bool isChoosing() const;
 
@@ -87,6 +91,7 @@ private:
 	TargetList _hotspot;
 	uint _choice;
 	bool _cursorShown;
+	int _heldItem;
 	int _exitDirection;
 	// The legs of the current walk and the next one to start
 	Common::Array<Common::Point> _legs;
@@ -118,6 +123,10 @@ private:
 	int findCharacter(int x, int y) const;
 	void arriveAtCharacter();
 	void showCursor(Icon icon);
+	// The held item as the cursor, with the arrow where it can be used
+	void showItemCursor(bool onTarget);
+	// What the held item would be used on at a point; false if nothing is there
+	bool getUseTarget(int x, int y, Target &target) const;
 };
 
 } // End of namespace Comet
