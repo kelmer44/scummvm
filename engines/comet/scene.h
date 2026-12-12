@@ -81,6 +81,15 @@ public:
 	void drawExits();
 	void drawDebugWalkBoxes();
 	void noteScriptZone(ScriptZone::Kind kind, const byte *args);
+	// The scripts can also ask whether the hero talks while near a character
+	void noteTalkActor(int actorIndex);
+	bool isTalkActor(int actorIndex) const;
+	// Which part of the screen each character covered when last drawn, empty if none. Called around its drawing
+	void clearCharacterBounds();
+	void beginCharacter();
+	void endCharacter(int actorIndex);
+	const Common::Rect &getCharacterBounds(int actorIndex) const { return _characterBounds[actorIndex]; }
+	static const int kMaxCharacters = 16;
 	// The smallest zone of a kind at a point that the scripts tested lately, or null. Zones as large as the
 	// screen can be left out
 	const ScriptZone *findScriptZoneAt(int x, int y, ScriptZone::Kind kind, bool wholeRoom = true) const;
@@ -96,6 +105,10 @@ protected:
 	PointArray _bounds;
 	byte _boundsMap[320];
 	Common::Array<ScriptZone> _scriptZones;
+	// When the scripts last tested each actor, -1 for never
+	Common::Array<int> _talkActorSeen;
+	Common::Rect _characterBounds[kMaxCharacters];
+	Common::Array<byte> _screenBefore;
 	void initBoundsMap();
 	byte boundsAt(int x) const { return _boundsMap[CLIP<int>(x, 0, ARRAYSIZE(_boundsMap) - 1)]; }
 	uint16 findSceneItemAt(const Common::Rect &rect);

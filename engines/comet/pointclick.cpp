@@ -51,16 +51,19 @@ static const int kIconX = 15, kIconY = 11, kIconStep = 45, kIconWidth = 20, kIco
 static const int kArrowSize = 16, kIconOffset = 10;
 // Pictures from the icon sprite that are not on the verb bar: the walking figure of the map and "EXIT"
 static const int kWalkCel = 26, kExitCel = 13;
+// The area around a character from which the scripts let the hero talk to it
+static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _verb(kNoVerb), _cursorShown(false), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
 	reset();
 }
 
 void PointClick::reset() {
 	_goal = kGoalNone;
 	_itemIndex = -1;
+	_actorIndex = 0;
 	_action = kNoVerb;
 	_exitDirection = 0;
 	_attempt = 0;
@@ -89,8 +92,12 @@ int PointClick::update() {
 		return 0;
 	}
 
-	if (rightClicked)
-		nextVerb();
+	if (rightClicked) {
+		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
+		chooseTarget(x, y);
+		if (_hotspot.size() > 1)
+			_choice = (_choice + 1) % _hotspot.size();
+	}
 
 	if (clicked)
 		handleClick(click.x, click.y);
@@ -151,6 +158,12 @@ int PointClick::update() {
 	case kGoalZone:
 		giveUp();
 		return 0;
+	case kGoalCharacter:
+		// The character may have walked off meanwhile
+		if (!_vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange) && ++_replans <= kMaxReplans && planWalk())
+			return 0;
+		giveUp();
+		return 0;
 	default:
 		if (_action != kNoVerb) {
 			faceClick();
@@ -197,18 +210,26 @@ void PointClick::handleClick(int x, int y) {
 	_moduleNumber = _vm->_currentModuleNumber;
 	_sceneNumber = _vm->_currentSceneNumber;
 
-	const Target target = findTarget(x, y);
+	const Target target = chooseTarget(x, y);
 	_action = target.action;
 
-	if (target.item) {
+	if (target.isItem) {
 		_goal = kGoalItem;
-		_itemIndex = target.item->itemIndex;
-		_itemPos = Common::Point(target.item->x, target.item->y);
+		_itemIndex = target.itemIndex;
+		_itemPos = target.itemPos;
 		const int direction = directionSeeingItem();
 		if (direction) {
 			// Already within sight of it
 			hero->stopWalking();
 			actOnItem(direction);
+			return;
+		}
+	} else if (target.actorIndex) {
+		_goal = kGoalCharacter;
+		_actorIndex = target.actorIndex;
+		if (_vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange)) {
+			hero->stopWalking();
+			arriveAtCharacter();
 			return;
 		}
 	} else if (target.isZone) {
@@ -242,6 +263,15 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 		hero->_y = old.y;
 		// Preferably just below it
 		return seen ? ABS(pos.x - _itemPos.x) + ABS(pos.y - (_itemPos.y + 30)) : -1;
+	}
+
+	if (_goal == kGoalCharacter) {
+		Actor *other = _vm->_actors->getActor(_actorIndex);
+		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		if (!_vm->rectCompare(box, other->getProximityRect(kTalkRange, kTalkRange)))
+			return -1;
+		// Preferably beside it or just in front
+		return ABS(pos.x - other->_x) + ABS(pos.y - (other->_y + 4));
 	}
 
 	if (_goal == kGoalZone) {
@@ -301,63 +331,125 @@ void PointClick::giveUp() {
 	_vm->_actors->getActor(0)->stopWalking();
 	if (_goal == kGoalZone && isHeroInZone())
 		arriveInZone();
+	else if (_goal == kGoalCharacter && _vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange))
+		arriveAtCharacter();
 	else
 		reset();
 }
 
-PointClick::Target PointClick::findTarget(int x, int y) const {
-	Target target;
-	target.action = _verb;
+// Everything a click at a point can do, the first being what it does unless another is chosen
+void PointClick::getTargets(int x, int y, TargetList &targets) const {
+	targets.clear();
 
-	target.item = findItem(x, y);
-	if (target.item) {
-		if (_verb == kNoVerb)
-			target.action = GuiCommandBar::kCBAVerbGet;
-		target.icon = kIconGet;
-		return target;
-	}
+	// Each action is offered once, from the first thing found that takes it
+	auto add = [&targets](const Target &target) {
+		for (uint i = 0; i < targets.size(); i++)
+			if (targets[i].icon == target.icon)
+				return;
+		targets.push_back(target);
+	};
 
 	const Scene *scene = _vm->_scene;
-	const ScriptZone *zone = nullptr;
-	if (_verb == kNoVerb) {
-		// An exit itself first, then the zones, then a near miss of an exit. A zone covering the whole
-		// room is no place to point at, and would leave nowhere to simply walk
-		target.exitDirection = scene->findExitAt(x, y, 0);
-		if (!target.exitDirection) {
-			// Where someone can be talked to and looked at, talking comes first
-			if ((zone = scene->findScriptZoneAt(x, y, ScriptZone::kTalk, false))) {
-				target.action = GuiCommandBar::kCBAVerbTalk;
-				target.icon = kIconTalk;
-			} else if ((zone = scene->findScriptZoneAt(x, y, ScriptZone::kLook, false))) {
-				target.action = GuiCommandBar::kCBAVerbLook;
-				target.icon = kIconLook;
-			} else {
-				target.exitDirection = scene->findExitAt(x, y, kExitMargin);
-			}
-		}
-		if (target.exitDirection) {
-			target.icon = kIconExit;
-		} else if (!zone && (zone = scene->findScriptZoneAt(x, y, ScriptZone::kOther, false))) {
-			target.icon = kIconWalk;
-		}
-	} else if (_verb == GuiCommandBar::kCBAVerbLook) {
-		zone = scene->findScriptZoneAt(x, y, ScriptZone::kLook);
-	} else if (_verb == GuiCommandBar::kCBAVerbTalk) {
-		zone = scene->findScriptZoneAt(x, y, ScriptZone::kTalk);
-	} else if (_verb == GuiCommandBar::kCBAUseItem) {
-		// Using an item is tested as a place to stand in
-		zone = scene->findScriptZoneAt(x, y, ScriptZone::kOther);
-	}
-
-	if (zone) {
+	auto addZone = [&](ScriptZone::Kind kind, int action, Icon icon) {
+		// A zone covering the whole room is no place to point at, and would leave nowhere to simply walk
+		const ScriptZone *zone = scene->findScriptZoneAt(x, y, kind, false);
+		if (!zone)
+			return;
+		Target target;
 		target.isZone = true;
 		target.zone = zone->rect;
+		target.action = action;
+		target.icon = icon;
+		add(target);
+	};
+	auto addExit = [&](int margin) {
+		Target target;
+		target.exitDirection = scene->findExitAt(x, y, margin);
+		target.icon = kIconExit;
+		if (target.exitDirection)
+			add(target);
+	};
+
+	Target item;
+	const SceneItem *sceneItem = findItem(x, y);
+	if (sceneItem) {
+		item.isItem = true;
+		item.itemIndex = sceneItem->itemIndex;
+		item.itemPos = Common::Point(sceneItem->x, sceneItem->y);
+		item.action = GuiCommandBar::kCBAVerbGet;
+		item.icon = kIconGet;
+		add(item);
 	}
-	return target;
+
+	// Talking comes before looking
+	const int actorIndex = findCharacter(x, y);
+	if (actorIndex) {
+		Target target;
+		target.actorIndex = actorIndex;
+		target.action = GuiCommandBar::kCBAVerbTalk;
+		target.icon = kIconTalk;
+		add(target);
+	}
+	addZone(ScriptZone::kTalk, GuiCommandBar::kCBAVerbTalk, kIconTalk);
+	addExit(0);
+	addZone(ScriptZone::kLook, GuiCommandBar::kCBAVerbLook, kIconLook);
+	if (sceneItem) {
+		item.action = GuiCommandBar::kCBAVerbLook;
+		item.icon = kIconLook;
+		add(item);
+	}
+	addExit(kExitMargin);
+	addZone(ScriptZone::kOther, kNoVerb, kIconWalk);
+
+	// An item in hand can be tried on anything but a way out; the game does not say in advance where it works
+	if (_vm->_inventory.getSelectedItem() >= 0) {
+		for (uint i = 0; i < targets.size(); i++) {
+			if (targets[i].exitDirection)
+				continue;
+			Target target = targets[i];
+			target.action = GuiCommandBar::kCBAUseItem;
+			target.icon = kIconUse;
+			targets.push_back(target);
+			break;
+		}
+	}
+}
+
+PointClick::Target PointClick::chooseTarget(int x, int y) {
+	TargetList targets;
+	getTargets(x, y, targets);
+
+	bool same = targets.size() == _hotspot.size();
+	for (uint i = 0; same && i < targets.size(); i++)
+		same = targets[i] == _hotspot[i];
+	if (!same) {
+		_hotspot = targets;
+		_choice = 0;
+	}
+	return _choice < _hotspot.size() ? _hotspot[_choice] : Target();
 }
 
 bool PointClick::isHeroInZone() const {
 	return _vm->isPlayerInZone(_zone.left, _zone.top, _zone.right, _zone.bottom);
+}
+
+void PointClick::arriveAtCharacter() {
+	const Actor *other = _vm->_actors->getActor(_actorIndex);
+	_clickPos = Common::Point(other->_x, other->_y);
+	faceClick();
+	applyAction();
+	reset();
+}
+
+int PointClick::findCharacter(int x, int y) const {
+	int found = 0;
+	for (int i = 1; i < Scene::kMaxCharacters; i++) {
+		// The nearest one to the front where several overlap
+		if (_vm->_scene->getCharacterBounds(i).contains(x, y) && _vm->_scene->isTalkActor(i) &&
+			(!found || _vm->_actors->getActor(i)->_y > _vm->_actors->getActor(found)->_y))
+			found = i;
+	}
+	return found;
 }
 
 void PointClick::arriveInZone() {
@@ -449,42 +541,10 @@ void PointClick::faceClick() {
 		hero->setDirection(dy > 0 ? 3 : 1);
 }
 
-void PointClick::nextVerb() {
-	static const int kVerbs[] = { kNoVerb, GuiCommandBar::kCBAVerbLook, GuiCommandBar::kCBAVerbGet,
-		GuiCommandBar::kCBAVerbTalk, GuiCommandBar::kCBAUseItem };
-	int index = 0;
-	while (index < ARRAYSIZE(kVerbs) - 1 && kVerbs[index] != _verb)
-		index++;
-	index = (index + 1) % ARRAYSIZE(kVerbs);
-	// There is nothing to use without a selected inventory item
-	if (kVerbs[index] == GuiCommandBar::kCBAUseItem && _vm->_inventory.getSelectedItem() < 0)
-		index = 0;
-	// The Lovecraft Museum only has "look"
-	if (_vm->getGameID() == GID_MUSEUM && index > 1)
-		index = 0;
-	_verb = kVerbs[index];
-}
-
 bool PointClick::setHoverCursor() {
 	Icon icon = kIconNone;
-	switch (_verb) {
-	case GuiCommandBar::kCBAVerbTalk:
-		icon = kIconTalk;
-		break;
-	case GuiCommandBar::kCBAVerbGet:
-		icon = kIconGet;
-		break;
-	case GuiCommandBar::kCBAUseItem:
-		icon = kIconUse;
-		break;
-	case GuiCommandBar::kCBAVerbLook:
-		icon = kIconLook;
-		break;
-	default:
-		if (_vm->isKeyInputEnabled())
-			icon = findTarget(_vm->_input->getMouseX(), _vm->_input->getMouseY()).icon;
-		break;
-	}
+	if (_vm->isKeyInputEnabled())
+		icon = chooseTarget(_vm->_input->getMouseX(), _vm->_input->getMouseY()).icon;
 
 	if (icon == kIconNone) {
 		if (_cursorShown)

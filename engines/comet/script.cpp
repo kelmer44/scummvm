@@ -815,6 +815,8 @@ void ScriptInterpreter::o1_ifSpeak(Script *script) {
 
 void ScriptInterpreter::o1_ifSpeakTo(Script *script) {
 	ARG_BYTE(actorIndex);
+	if (debugZones || _vm->_pointClick)
+		_vm->_scene->noteTalkActor(actorIndex);
 	if (_vm->_verbs.isTalkRequested() && _vm->isActorNearActor(0, actorIndex, 40, 40)) {
 		script->ip += 2;
 		_vm->_verbs.clearTalkRequested();

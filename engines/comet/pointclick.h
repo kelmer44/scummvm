@@ -32,7 +32,8 @@ struct SceneItem;
 
 // Optional mouse control on top of the original one. The cursor shows what a left click will do at the
 // mouse position: take an item, leave by an exit, or walk into one of the rectangles the room's scripts
-// test the hero against and then look or talk there. A right click chooses a verb to use instead.
+// test the hero against and then look or talk there. Where more than one thing can be done at a point, a
+// right click goes through them; elsewhere it does nothing.
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
@@ -41,23 +42,33 @@ public:
 	int update();
 	// The name of the item under the mouse, drawn above the cursor
 	void drawHoverLabel();
-	// Shows the chosen verb, or what is under the mouse, as the cursor; false if there is nothing to show
+	// Shows what a click would do as the cursor; false if there is nothing to show
 	bool setHoverCursor();
 
 private:
-	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone };
+	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
 	enum Icon { kIconNone, kIconTalk, kIconGet, kIconUse, kIconLook, kIconWalk, kIconExit, kIconCount };
 
-	// What a click at a point is aimed at
+	// One thing a click at a point can do
 	struct Target {
-		SceneItem *item = nullptr;
+		// The item, its place and whether there is one
+		bool isItem = false;
+		int itemIndex = -1;
+		Common::Point itemPos;
+		int actorIndex = 0;
 		int exitDirection = 0;
 		bool isZone = false;
 		Common::Rect zone;
 		// The verb to apply there, as a verb bar entry
 		int action = -1;
 		Icon icon = kIconNone;
+
+		bool operator==(const Target &other) const {
+			return isItem == other.isItem && itemIndex == other.itemIndex && actorIndex == other.actorIndex &&
+				exitDirection == other.exitDirection && isZone == other.isZone && zone == other.zone && icon == other.icon;
+		}
 	};
+	typedef Common::Array<Target> TargetList;
 
 	CometEngine *_vm;
 	Goal _goal;
@@ -65,10 +76,14 @@ private:
 	Common::Point _walkDest;
 	Common::Point _itemPos;
 	int _itemIndex;
-	// The chosen verb and the one to apply when the current walk ends, as verb bar entries
-	int _verb, _action;
+	// The verb to apply when the current walk ends, as a verb bar entry
+	int _action;
 	Common::Point _clickPos;
 	Common::Rect _zone;
+	int _actorIndex;
+	// The hotspot last pointed at and which of its actions is chosen
+	TargetList _hotspot;
+	uint _choice;
 	bool _cursorShown;
 	int _exitDirection;
 	// The legs of the current walk and the next one to start
@@ -82,7 +97,9 @@ private:
 	int16 _moduleNumber, _sceneNumber;
 
 	void handleClick(int x, int y);
-	void nextVerb();
+	void getTargets(int x, int y, TargetList &targets) const;
+	// What a click at a point does, going back to the first action on coming to another hotspot
+	Target chooseTarget(int x, int y);
 	void applyAction();
 	void faceClick();
 	bool walkTo(int x, int y);
@@ -94,9 +111,10 @@ private:
 	int directionSeeingItem() const;
 	void actOnItem(int direction);
 	SceneItem *findItem(int x, int y) const;
-	Target findTarget(int x, int y) const;
 	bool isHeroInZone() const;
 	void arriveInZone();
+	int findCharacter(int x, int y) const;
+	void arriveAtCharacter();
 	void showCursor(Icon icon);
 };
 
