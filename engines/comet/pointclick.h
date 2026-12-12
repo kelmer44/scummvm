@@ -22,6 +22,7 @@
 #ifndef COMET_POINTCLICK_H
 #define COMET_POINTCLICK_H
 
+#include "common/array.h"
 #include "common/rect.h"
 
 namespace Comet {
@@ -70,6 +71,11 @@ private:
 	Common::Rect _zone;
 	bool _cursorShown;
 	int _exitDirection;
+	// The legs of the current walk and the next one to start
+	Common::Array<Common::Point> _legs;
+	uint _nextLeg;
+	// How often the walk was planned again because something got in the way
+	int _replans;
 	int _attempt;
 	int _ticks, _stuckTicks;
 	Common::Point _lastPos;
@@ -81,13 +87,15 @@ private:
 	void faceClick();
 	bool walkTo(int x, int y);
 	bool isStuck();
-	bool walkNextToItem();
+	bool planWalk();
+	int rateSpot(const Common::Point &pos) const;
+	bool walkNextLeg();
+	void giveUp();
 	int directionSeeingItem() const;
 	void actOnItem(int direction);
 	SceneItem *findItem(int x, int y) const;
 	Target findTarget(int x, int y) const;
 	bool isHeroInZone() const;
-	bool walkIntoZone();
 	void arriveInZone();
 	void showCursor(Icon icon);
 };
