@@ -23,9 +23,10 @@
 #ifndef COMET_INPUT_H
 #define COMET_INPUT_H
 
-#include "comet/console.h"
 #include "common/events.h"
 #include "common/serializer.h"
+
+#include "comet/console.h"
 
 namespace Comet {
 

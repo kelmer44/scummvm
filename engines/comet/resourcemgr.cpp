@@ -20,9 +20,8 @@
  *
  */
 
-#include "common/file.h"
-
 #include "common/debug.h"
+#include "common/file.h"
 
 #include "comet/resource.h"
 #include "comet/resourcemgr.h"

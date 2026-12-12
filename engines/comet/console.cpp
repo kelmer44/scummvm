@@ -20,12 +20,12 @@
  *
  */
 
-#include "comet/console.h"
+#include "gui/debugger.h"
+
 #include "comet/comet.h"
+#include "comet/console.h"
 #include "comet/resource.h"
 #include "comet/talktext.h"
-
-#include "gui/debugger.h"
 
 namespace Comet {
 
