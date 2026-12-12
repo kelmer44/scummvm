@@ -156,7 +156,6 @@ public:
 	AnimationFrame *getFrame(uint index) { return _frames[index]; }
 	uint getFrameCount() const { return _frames.size(); }
 protected:
-	byte _priority;
 	Common::Array<AnimationFrame*> _frames;
 };
 

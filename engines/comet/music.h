@@ -65,8 +65,6 @@ public:
 	MusicPlayer(CometEngine *vm);
 	~MusicPlayer();
 
-	void lock() { _mutex.lock(); }
-	void unlock() { _mutex.unlock(); }
 	bool playing() const { return _playing; }
 
 	void playMusic(int musicNumber);
@@ -78,8 +76,6 @@ public:
 protected:
 	OPL::OPL *_opl;
 	bool _playing;
-	bool _first;
-	bool _ended;
 	Common::Mutex _mutex;
 	CometEngine *_vm;
 	// Total level steps added to the audible operators for the user's volume
@@ -90,7 +86,6 @@ protected:
 	byte _rhythmReg;
 
 	int _musicVolume;
-	int _currentMusic;
 	unsigned int _musicChrono;
 	unsigned char _musicParam1;
 	byte *_musicData;
@@ -98,8 +93,6 @@ protected:
 	uint8 *_currentMusicPtr2;
 	uint8 *_currentMusicPtr3;
 	uint8 _generalVolume;
-	int _fadeParam[3];
-	int _musicTimer;
 	unsigned char _regBDConf;
 	// Which operator each channel plays on: melodic or rhythm layout, set by the song
 	const unsigned char *_channelTable;

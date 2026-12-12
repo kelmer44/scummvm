@@ -275,7 +275,7 @@ void AnimationCommand::draw(CometSurface *destSurface, AnimationResource *animat
 	}
 
 	default:
-		warning("Screen::drawAnimationCommand() Unknown command %d", _cmd);
+		warning("AnimationCommand::draw() Unknown command %d", _cmd);
 
 	}
 
@@ -363,7 +363,7 @@ AnimationFrameList::~AnimationFrameList() {
 }
 
 void AnimationFrameList::loadFromStream(Common::SeekableReadStream &stream) {
-	_priority = stream.readByte();
+	stream.readByte(); // priority, not used
 	byte frameCount = stream.readByte();
 	while (frameCount--) {
 		AnimationFrame *animationFrame = new AnimationFrame();
