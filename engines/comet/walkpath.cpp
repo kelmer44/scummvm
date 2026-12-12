@@ -47,6 +47,11 @@ bool WalkPath::isFree(const Common::Point &pos, int margin, bool aboveFloorAllow
 	return !_scene->checkCollisionWithBlockingRects(box, obstacle) && !_actors->checkCollisionWithActors(0, box, obstacle);
 }
 
+uint32 WalkPath::getTriggers(const Common::Point &pos) const {
+	// With a pixel to spare
+	return _scene->getTriggersAt(Common::Rect(pos.x - _deltaX - 1, pos.y - _deltaY - 1, pos.x + _deltaX + 1, pos.y + 1));
+}
+
 // A shortest path search from the start over every spot; a state is a spot and the direction it was entered in
 void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 	static const int kOffsets[kDirections] = { -kColumns, 1, kColumns, -1 };
@@ -87,6 +92,7 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 			const bool tight = !isFree(toPoint(cell), 1);
 			// Entering a room can leave the hero above the floor's upper line, from where the game only lets it walk down
 			const bool aboveFloor = tight && !isFree(toPoint(cell), 0);
+			const uint32 triggers = getTriggers(toPoint(cell));
 			for (int direction = 0; direction < kDirections; direction++) {
 				const int column = cell % kColumns;
 				if ((direction == 1 && column == kColumns - 1) || (direction == 3 && column == 0))
@@ -94,7 +100,10 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 				const int next = cell + kOffsets[direction];
 				if (next < 0 || next >= kCellCount)
 					continue;
-				const uint nextCost = cost + 1 + (direction != state % kDirections && cell != startCell ? kTurnCost : 0);
+				uint nextCost = cost + 1 + (direction != state % kDirections && cell != startCell ? kTurnCost : 0);
+				// Going through one is left for when there is no other way
+				for (uint32 entered = getTriggers(toPoint(next)) & ~triggers; entered; entered &= entered - 1)
+					nextCost += kTriggerCost;
 				const int nextState = next * kDirections + direction;
 				const bool down = direction == 2;
 				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight ? 0 : 1, aboveFloor && down))

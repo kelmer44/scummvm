@@ -41,12 +41,16 @@ public:
 	Common::Point getSpot(int index) const { return toPoint(_spots[index].cell); }
 	// The length of the way there, with a surcharge for each turn
 	int getCost(int index) const { return _spots[index].cost; }
+	// How many zones that act on their own the way to a spot steps into
+	int getTriggerCount(int index) const { return _spots[index].cost / kTriggerCost; }
 	// The ends of the legs to a spot, in walking order
 	void getLegs(int index, Common::Array<Common::Point> &legs) const;
 
 private:
 	static const int kStep = 2, kColumns = 160, kRows = 100, kCellCount = kColumns * kRows;
 	static const int kDirections = 4;
+	// Far longer than any way round a room
+	static const int kTriggerCost = 2000;
 
 	struct Spot {
 		int cell;
@@ -64,6 +68,7 @@ private:
 	Common::Array<int32> _parents;
 
 	Common::Point toPoint(int cell) const;
+	uint32 getTriggers(const Common::Point &pos) const;
 	// Whether the hero fits at a spot with some room to spare
 	bool isFree(const Common::Point &pos, int margin, bool aboveFloorAllowed = false) const;
 };

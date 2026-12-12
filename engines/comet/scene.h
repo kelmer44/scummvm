@@ -47,7 +47,8 @@ struct SceneItem {
 
 // A rectangle a script tests the hero against, kept for the debug view and point and click
 struct ScriptZone {
-	enum Kind { kLook, kTalk, kOther };
+	// kTrigger is a zone a script is waiting for the hero to step into
+	enum Kind { kLook, kTalk, kOther, kTrigger };
 	Kind kind;
 	Common::Rect rect;
 	int lastSeen;
@@ -82,6 +83,8 @@ public:
 	void drawDebugWalkBoxes();
 	void noteScriptZone(ScriptZone::Kind kind, const byte *args);
 	// The scripts can also ask whether the hero talks while near a character
+	// Which of the zones that act on their own, up to 32, a box overlaps, as a bit set
+	uint32 getTriggersAt(const Common::Rect &box) const;
 	void noteTalkActor(int actorIndex);
 	bool isTalkActor(int actorIndex) const;
 	// Which part of the screen each character covered when last drawn, empty if none. Called around its drawing
