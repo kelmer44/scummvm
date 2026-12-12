@@ -29,6 +29,7 @@
 #include "comet/comet_gui.h"
 #include "comet/dialog.h"
 #include "comet/input.h"
+#include "comet/pointclick.h"
 #include "comet/music.h"
 #include "comet/pacing.h"
 #include "comet/resource.h"
@@ -250,6 +251,8 @@ void CometEngine::updateGame() {
 	if (isDemo() && !newRoom)
 		drawDemoBanner();
 
+	const int clickDirection = _pointClick ? _pointClick->update() : 0;
+
 	if (_verbs.isLookRequested())
 		lookAtItemInSight(true);
 
@@ -264,7 +267,7 @@ void CometEngine::updateGame() {
 	// The newer demo then holds the game until the keys are let go
 	if (isDemo() && !isEarlyDemo() && _input->_scriptKeybFlag)
 		_input->waitForKeys();
-	updateWalkToDirection(_input->getWalkDirection());
+	updateWalkToDirection(clickDirection ? clickDirection : _input->getWalkDirection());
 
 	_script->runAllScripts();
 
@@ -284,6 +287,9 @@ void CometEngine::updateGame() {
 		_scene->drawDebugZones();
 
 	_talkText->update();
+
+	if (_pointClick)
+		_pointClick->drawHoverLabel();
 
 	if (!isDemo() && _scriptVars[11] < 100 && _scriptVars[10] == 1)
 		drawTextIllsmouth();
@@ -530,7 +536,7 @@ void CometEngine::updateMouseCursor() {
 		setMouseCursor(6);
 	} else if (_input->getBlockedInput() == 0x0F) {
 		setMouseCursor(5);
-	} else {
+	} else if (!_pointClick || !_pointClick->setHoverCursor()) {
 		switch (_input->getMouseCursorDirection()) {
 		case 1:
 			setMouseCursor(0);
@@ -696,7 +702,8 @@ void CometEngine::handleKeyInput() {
 		_input->waitForKeys();
 		break;
 	default:
-		if (_input->getKeyCode() == Common::KEYCODE_TAB || _input->rightButton()) {
+		// With point and click the right button changes the verb, and Tab still opens the bar
+		if (_input->getKeyCode() == Common::KEYCODE_TAB || (_input->rightButton() && !_pointClick)) {
 			_gui->run(kGuiCommandBar);
 		}
 		break;
@@ -1125,6 +1132,9 @@ void CometEngine::cometMainLoop() {
 			handleKeyInput();
 		} else if ((_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton()) && _talkText->isActive()) {
 			_talkText->stopText();
+			// The click that closed the text must not also act
+			if (_pointClick)
+				_input->clearClicks();
 		}
 
 		if (shouldQuit())

@@ -529,7 +529,7 @@ void ScriptInterpreter::o1_if(Script *script) {
 }
 
 void ScriptInterpreter::o1_ifHeroInZone(Script *script) {
-	if (debugZones)
+	if (debugZones || _vm->_pointClick)
 		_vm->_scene->noteScriptZone(ScriptZone::kOther, script->code + script->ip);
 	if (!isHeroInZone(script))
 		script->jump();
@@ -823,7 +823,7 @@ void ScriptInterpreter::o1_ifSpeakTo(Script *script) {
 }
 
 void ScriptInterpreter::o1_ifSpeakZone(Script *script) {
-	if (debugZones)
+	if (debugZones || _vm->_pointClick)
 		_vm->_scene->noteScriptZone(ScriptZone::kTalk, script->code + script->ip);
 	if (_vm->_verbs.isTalkRequested()) {
 		if (isHeroInZone(script)) {
@@ -870,7 +870,7 @@ void ScriptInterpreter::o1_ifLookAt(Script *script) {
 }
 
 void ScriptInterpreter::o1_ifLookZone(Script *script) {
-	if (debugZones)
+	if (debugZones || _vm->_pointClick)
 		_vm->_scene->noteScriptZone(ScriptZone::kLook, script->code + script->ip);
 	if (_vm->_verbs.isLookRequested()) {
 		if (isHeroInZone(script)) {
