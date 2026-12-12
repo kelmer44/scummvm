@@ -27,6 +27,7 @@
 #include "comet/dialog.h"
 #include "comet/graphics.h"
 #include "comet/input.h"
+#include "comet/inventory.h"
 #include "comet/resource.h"
 #include "comet/scene.h"
 #include "comet/screen.h"
@@ -56,7 +57,7 @@ static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
 	reset();
 }
 
@@ -92,7 +93,12 @@ int PointClick::update() {
 		return 0;
 	}
 
-	if (rightClicked) {
+	if (_heldItem >= 0 && _vm->_inventory.getStatus(_heldItem) < 1)
+		dropItem();
+
+	if (rightClicked && _heldItem >= 0) {
+		dropItem();
+	} else if (rightClicked) {
 		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
 		chooseTarget(x, y);
 		if (_hotspot.size() > 1)
@@ -210,7 +216,20 @@ void PointClick::handleClick(int x, int y) {
 	_moduleNumber = _vm->_currentModuleNumber;
 	_sceneNumber = _vm->_currentSceneNumber;
 
-	const Target target = chooseTarget(x, y);
+	Target target = chooseTarget(x, y);
+	if (_heldItem >= 0) {
+		if (_vm->_scene->getCharacterBounds(0).contains(x, y)) {
+			// Clicking the hero uses it where he stands
+			hero->stopWalking();
+			_action = GuiCommandBar::kCBAUseItem;
+			applyAction();
+			return;
+		}
+		if (!getUseTarget(x, y, target)) {
+			// A way out or plain floor: go there, the item stays in hand
+			target.action = kNoVerb;
+		}
+	}
 	_action = target.action;
 
 	if (target.isItem) {
@@ -409,19 +428,19 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 	}
 	addExit(kExitMargin);
 	addZone(ScriptZone::kOther, kNoVerb, kIconWalk);
+}
 
-	// An item in hand can be tried on anything but a way out; the game does not say in advance where it works
-	if (_vm->_inventory.getSelectedItem() >= 0) {
-		for (uint i = 0; i < targets.size(); i++) {
-			if (targets[i].exitDirection)
-				continue;
-			Target target = targets[i];
-			target.action = GuiCommandBar::kCBAUseItem;
-			target.icon = kIconUse;
-			targets.push_back(target);
-			break;
-		}
+bool PointClick::getUseTarget(int x, int y, Target &target) const {
+	TargetList targets;
+	getTargets(x, y, targets);
+	for (uint i = 0; i < targets.size(); i++) {
+		if (targets[i].exitDirection)
+			continue;
+		target = targets[i];
+		target.action = GuiCommandBar::kCBAUseItem;
+		return true;
 	}
+	return false;
 }
 
 PointClick::Target PointClick::chooseTarget(int x, int y) {
@@ -531,6 +550,10 @@ void PointClick::applyAction() {
 		_vm->_verbs.requestLook();
 		break;
 	case GuiCommandBar::kCBAUseItem:
+		if (_heldItem >= 0) {
+			_vm->_inventory.selectItem(_heldItem);
+			dropItem();
+		}
 		_vm->useCurrentInventoryItem();
 		break;
 	default:
@@ -555,6 +578,19 @@ bool PointClick::isChoosing() const {
 }
 
 bool PointClick::setHoverCursor() {
+	if (_heldItem >= 0 && isChoosing()) {
+		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
+		Target target;
+		const bool usable = _vm->_scene->getCharacterBounds(0).contains(x, y) || getUseTarget(x, y, target);
+		if (!usable && _vm->_scene->findExitAt(x, y, kExitMargin)) {
+			showCursor(kIconExit);
+		} else {
+			showItemCursor(usable);
+		}
+		_cursorShown = true;
+		return true;
+	}
+
 	Icon icon = kIconNone;
 	if (_vm->isKeyInputEnabled())
 		icon = chooseTarget(_vm->_input->getMouseX(), _vm->_input->getMouseY()).icon;
@@ -641,6 +677,75 @@ void PointClick::showCursor(Icon icon) {
 
 	picture->free();
 	delete picture;
+	arrow->free();
+	delete arrow;
+}
+
+void PointClick::showItemCursor(bool onTarget) {
+	static const byte kCursorIds[Inventory::kItemCount * 2] = {};
+	const byte *id = &kCursorIds[_heldItem * 2 + (onTarget ? 1 : 0)];
+	if (_vm->_currCursorSprite == id)
+		return;
+
+	// The picture of the inventory screen. Drawing it over two colours tells which pixels are its own
+	AnimationFrameList *frameList = _vm->_inventoryItemSprites->getFrameList(_heldItem);
+	const int element = frameList->getFrame(0)->getElementIndex();
+	Common::Array<byte> saved(320 * 200), first(320 * 200), second(320 * 200);
+	_vm->_screen->copyToScreen(&saved[0]);
+	for (int pass = 0; pass < 2; pass++) {
+		_vm->_screen->fillRect(0, 0, 319, 199, pass);
+		_vm->_screen->drawAnimationElement(_vm->_inventoryItemSprites, element, 160, 100);
+		_vm->_screen->copyToScreen(pass ? &second[0] : &first[0]);
+	}
+	_vm->_screen->copyFromScreen(&saved[0]);
+
+	int left = 320, top = 200, right = 0, bottom = 0;
+	for (int y = 0; y < 200; y++) {
+		for (int x = 0; x < 320; x++) {
+			if (first[y * 320 + x] == second[y * 320 + x]) {
+				left = MIN(left, x);
+				top = MIN(top, y);
+				right = MAX(right, x + 1);
+				bottom = MAX(bottom, y + 1);
+			}
+		}
+	}
+	if (left >= right)
+		return;
+	const Common::Rect bounds(left, top, right, bottom);
+
+	// Alone the picture sits on the mouse; with the arrow it hangs below and to the right
+	const int offset = onTarget ? kIconOffset : 0;
+	const int width = MAX<int>(onTarget ? kArrowSize : 1, offset + bounds.width());
+	const int height = MAX<int>(onTarget ? kArrowSize : 1, offset + bounds.height());
+	Graphics::Surface *arrow = _vm->_systemMouseCursor->createSurface();
+
+	bool used[256] = {};
+	for (int y = bounds.top; y < bounds.bottom; y++)
+		for (int x = bounds.left; x < bounds.right; x++)
+			used[first[y * 320 + x]] = true;
+	for (int row = 0; row < kArrowSize; row++)
+		for (int column = 0; column < kArrowSize; column++)
+			used[*(const byte *)arrow->getBasePtr(column, row)] = true;
+	int transparent = 2;
+	while (transparent < 255 && used[transparent])
+		transparent++;
+
+	Common::Array<byte> cursor(width * height, transparent);
+	for (int y = bounds.top; y < bounds.bottom; y++)
+		for (int x = bounds.left; x < bounds.right; x++)
+			if (first[y * 320 + x] == second[y * 320 + x])
+				cursor[(offset + y - bounds.top) * width + offset + x - bounds.left] = first[y * 320 + x];
+	if (onTarget)
+		for (int row = 0; row < kArrowSize; row++)
+			for (int column = 0; column < kArrowSize; column++) {
+				const byte color = *(const byte *)arrow->getBasePtr(column, row);
+				if (color != 0)
+					cursor[row * width + column] = color;
+			}
+	CursorMan.replaceCursor(&cursor[0], width, height, onTarget ? 0 : width / 2, onTarget ? 0 : height / 2, transparent);
+	_vm->_currCursorSprite = id;
+
 	arrow->free();
 	delete arrow;
 }
