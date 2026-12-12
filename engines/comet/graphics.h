@@ -88,6 +88,8 @@ protected:
 class BaseMouseCursor {
 public:
 	void setCursor(const byte **currentCursor);
+	// For callers that compose their own cursor; they free the surface
+	Graphics::Surface *createSurface() { return createCursorSurface(); }
 	virtual ~BaseMouseCursor() {}
 protected:
 	virtual Graphics::Surface *createCursorSurface() = 0;

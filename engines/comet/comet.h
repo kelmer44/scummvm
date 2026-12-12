@@ -65,6 +65,7 @@ class AnimationManager;
 class AnimationFrameList;
 class InterpolatedAnimationElement;
 class Input;
+class PointClick;
 class Gui;
 class ResourceManager;
 class ScriptInterpreter;
@@ -172,6 +173,9 @@ public:
 	AnimationManager *_animationMan;
 	ResourceManager *_res;
 	Input *_input;
+	// Null unless the point and click option is on
+	PointClick *_pointClick;
+
 	TalkText *_talkText;
 
 	TextReader *_textReader;
@@ -293,6 +297,8 @@ public:
 	int calcDirection(int fromX, int fromY, int toX, int toY);
 
 protected:
+	friend class PointClick;
+
 	Common::Error run() override;
 	// The letter of a language's text file (T French, E English, S Spanish, D German, I Italian)
 	static char languageLetter(Common::Language language);

@@ -33,6 +33,7 @@ Input::Input(CometEngine *vm)
 	: _vm(vm), _mouseX(0), _mouseY(0), _keyCode(Common::KEYCODE_INVALID), _lastKey(Common::KEYCODE_INVALID), _spaceDown(false), _returnDispatched(false), _returnLatched(false),
 	_keyDirection(0), _arrowDirection(0), _scriptKeybFlag(0),
 	_mouseWalking(false), _mouseCursorDirection(0), _leftButton(false), _rightButton(false),
+	_hasClick(false), _hasRightClick(false),
 	_fastMode(0) {
 	_blockedInput = 0;
 }
@@ -236,6 +237,8 @@ void Input::handleMouseEvent(Common::Event &event) {
 			_mouseX = event.mouse.x;
 			_mouseY = event.mouse.y;
 			_leftButton = true;
+			_hasClick = true;
+			_clickPos = event.mouse;
 			break;
 		case Common::EVENT_LBUTTONUP:
 			_mouseX = event.mouse.x;
@@ -246,6 +249,7 @@ void Input::handleMouseEvent(Common::Event &event) {
 			_mouseX = event.mouse.x;
 			_mouseY = event.mouse.y;
 			_rightButton = true;
+			_hasRightClick = true;
 			break;
 		case Common::EVENT_RBUTTONUP:
 			_mouseX = event.mouse.x;
@@ -264,6 +268,8 @@ void Input::waitForKeys() {
 		_vm->_system->updateScreen();
 		_vm->delayMillis(20);
 	}
+	// A click that was for a menu must not move the hero afterwards
+	clearClicks();
 }
 
 void Input::waitForButtonRelease() {
@@ -322,7 +328,8 @@ void Input::updateArrowDirection() {
 		} else if (keyWalkDirection != 0) {
 			_mouseCursorDirection = keyWalkDirection;
 		}
-		_mouseWalking = _leftButton;
+		// With point and click, holding the button no longer steers
+		_mouseWalking = _leftButton && !_vm->_pointClick;
 		if (_mouseWalking && _mouseCursorDirection >= 1 && _mouseCursorDirection <= 4) {
 			_arrowDirection = kCursorDirectionToKeyDirections[_mouseCursorDirection];
 		}

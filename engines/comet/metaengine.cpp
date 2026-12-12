@@ -63,6 +63,17 @@ static const ADExtraGuiOptionsMap optionsList[] = {
 			0
 		}
 	},
+	{
+		GAMEOPTION_POINT_AND_CLICK,
+		{
+			_s("Point and click (experimental)"),
+			_s("The cursor shows what a left click does, right click chooses another verb (Tab opens the verb bar)"),
+			"point_and_click",
+			false,
+			0,
+			0
+		}
+	},
 	AD_EXTRA_GUI_OPTIONS_TERMINATOR
 };
 
