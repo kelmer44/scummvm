@@ -44,6 +44,8 @@ public:
 	void drawHoverLabel();
 	// Shows what a click would do as the cursor; false if there is nothing to show
 	bool setHoverCursor();
+	// Whether the hero is free to be told what to do, so that the right button picks among actions
+	bool isChoosing() const;
 
 private:
 	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
