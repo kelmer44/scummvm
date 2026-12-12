@@ -69,6 +69,6 @@ protected:
 
 };
 
-}
+} // End of namespace Comet
 
 #endif

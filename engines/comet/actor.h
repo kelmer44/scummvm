@@ -128,6 +128,6 @@ protected:
 	Actor *_actors[kActorsCount];
 };
 
-}
+} // End of namespace Comet
 
 #endif

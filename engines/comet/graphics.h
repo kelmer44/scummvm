@@ -111,6 +111,6 @@ protected:
 
 Graphics::Surface *decompressAnimationCel(const byte *celData, int width, int height);
 
-}
+} // End of namespace Comet
 
 #endif
