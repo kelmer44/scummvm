@@ -541,6 +541,10 @@ void PointClick::faceClick() {
 		hero->setDirection(dy > 0 ? 3 : 1);
 }
 
+bool PointClick::isChoosing() const {
+	return _vm->isKeyInputEnabled() && _vm->_input->getBlockedInput() != 0x0F;
+}
+
 bool PointClick::setHoverCursor() {
 	Icon icon = kIconNone;
 	if (_vm->isKeyInputEnabled())

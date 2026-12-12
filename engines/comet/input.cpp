@@ -25,6 +25,7 @@
 #include "comet/comet.h"
 #include "comet/dialog.h"
 #include "comet/input.h"
+#include "comet/pointclick.h"
 #include "comet/talktext.h"
 
 namespace Comet {
@@ -306,8 +307,8 @@ bool Input::isButtonPressed() {
 	// In the demos Return is not an action key
 	if (_vm->isFloppy())
 		return (!_vm->isDemo() && _lastKey == Common::KEYCODE_RETURN) || (_spaceDown && !isCurrentArrowKeyDirectionBlocked() && !_vm->_dialog->isRunning());
-	// With point and click the right button only chooses what the left one does
-	return _returnLatched || _leftButton || (_rightButton && !_vm->_pointClick);
+	// With point and click the right button only chooses what the left one does, while there is a choice to make
+	return _returnLatched || _leftButton || (_rightButton && !(_vm->_pointClick && _vm->_pointClick->isChoosing()));
 }
 
 int Input::getWalkDirection() {
