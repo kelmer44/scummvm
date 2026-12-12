@@ -1138,7 +1138,9 @@ void CometEngine::cometMainLoop() {
 			}
 		} else if (isKeyInputEnabled()) {
 			handleKeyInput();
-		} else if ((_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton()) && _talkText->isActive()) {
+		} else if (_talkText->isActive() && (_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton() ||
+			// A quick click may be over before the button is looked at
+			(_pointClick && _input->takeRightClick()))) {
 			_talkText->stopText();
 			// The click that closed the text must not also act
 			if (_pointClick)
@@ -1180,7 +1182,9 @@ void CometEngine::museumMainLoop() {
 		_input->handleEvents();
 		if (isKeyInputEnabled()) {
 			handleKeyInput();
-		} else if ((_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton()) && _talkText->isActive()) {
+		} else if (_talkText->isActive() && (_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton() ||
+			// A quick click may be over before the button is looked at
+			(_pointClick && _input->takeRightClick()))) {
 			_talkText->stopText();
 		}
 		if (shouldQuit())

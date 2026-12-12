@@ -65,7 +65,7 @@ private:
 
 	Common::Point toPoint(int cell) const;
 	// Whether the hero fits at a spot with some room to spare
-	bool isFree(const Common::Point &pos, int margin) const;
+	bool isFree(const Common::Point &pos, int margin, bool aboveFloorAllowed = false) const;
 };
 
 } // End of namespace Comet
