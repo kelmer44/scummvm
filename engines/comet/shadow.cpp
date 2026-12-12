@@ -432,7 +432,9 @@ void CometEngine::drawSpriteQueue() {
 		if (_spriteDrawQueue[i].index < 16) {
 			// Point and click and the zones view need to know where the characters are on the screen
 			const int index = _spriteDrawQueue[i].index;
-			const bool measure = index != 0 && (debugZones || (_pointClick && _scene->isTalkActor(index)));
+			// The hero's place matters while an item is in hand, to use it on him
+			const bool measure = index == 0 ? _pointClick && _pointClick->isHoldingItem() :
+				debugZones || (_pointClick && _scene->isTalkActor(index));
 			if (measure)
 				_scene->beginCharacter();
 			drawActor(index);
