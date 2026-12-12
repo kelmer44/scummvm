@@ -297,7 +297,11 @@ bool PointClick::planWalk() {
 			_action = kNoVerb;
 		}
 		for (int i = 0; i < path.getSpotCount(); i++) {
-			const int rating = rateSpot(path.getSpot(i));
+			int rating = rateSpot(path.getSpot(i));
+			// Doing something at a spot is not worth setting a door or the like off on the way. A plain walk
+			// goes where the click was
+			if (rating >= 0 && _goal != kGoalWalk && _goal != kGoalExit)
+				rating += path.getTriggerCount(i) * 1000;
 			// The spots come nearest first, which settles equal ratings
 			if (rating >= 0 && (best < 0 || rating < bestRating)) {
 				best = i;

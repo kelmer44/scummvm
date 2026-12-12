@@ -399,6 +399,20 @@ void Scene::noteScriptZone(ScriptZone::Kind kind, const byte *args) {
 // How long a test counts after the scripts made it: they do not reach every test on every tick
 static const int kKeepTicks = 45;
 
+uint32 Scene::getTriggersAt(const Common::Rect &box) const {
+	uint32 triggers = 0;
+	int count = 0;
+	for (uint i = 0; i < _scriptZones.size() && count < 32; i++) {
+		const ScriptZone &zone = _scriptZones[i];
+		if ((zone.kind != ScriptZone::kTrigger && zone.kind != ScriptZone::kOther) || !isZoneCurrent(zone))
+			continue;
+		if (_vm->rectCompare(zone.rect, box))
+			triggers |= 1U << count;
+		count++;
+	}
+	return triggers;
+}
+
 void Scene::noteTalkActor(int actorIndex) {
 	while ((int)_talkActorSeen.size() <= actorIndex)
 		_talkActorSeen.push_back(-1);
@@ -470,8 +484,8 @@ const ScriptZone *Scene::findScriptZoneAt(int x, int y, ScriptZone::Kind kind, b
 
 // Debug overlay: the zones the scripts tested lately (look, talk, other) and the items
 void Scene::drawDebugZones() {
-	// look: white, talk: orange, other: yellow
-	static const byte kColors[] = { 7, 21, 19 };
+	// look: white, talk: orange, other: yellow, waiting for the hero: magenta
+	static const byte kColors[] = { 7, 21, 19, 172 };
 	for (uint i = 0; i < _scriptZones.size(); i++) {
 		const ScriptZone &zone = _scriptZones[i];
 		const Common::Rect &r = zone.rect;

@@ -740,6 +740,8 @@ void ScriptInterpreter::o1_waitUntilHeroExitZone(Script *script) {
 }
 
 void ScriptInterpreter::o1_waitUntilHeroEnterZone(Script *script) {
+	if (debugZones || _vm->_pointClick)
+		_vm->_scene->noteScriptZone(ScriptZone::kTrigger, script->code + script->ip);
 	ARG_BYTEX(zoneX1);
 	ARG_BYTE(zoneY1);
 	ARG_BYTEX(zoneX2);
