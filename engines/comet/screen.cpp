@@ -23,10 +23,8 @@
 #include "comet/input.h"
 #include "comet/screen.h"
 #include "graphics/surface.h"
-#include "graphics/palette.h"
 #include "graphics/blit.h"
 #include "graphics/paletteman.h"
-#include "graphics/primitives.h"
 
 namespace Comet {
 
