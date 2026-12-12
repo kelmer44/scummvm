@@ -21,7 +21,8 @@ MODULE_OBJS = \
 	script.o \
 	shadow.o \
 	talktext.o \
-	unpack.o
+	unpack.o \
+	walkpath.o
 
 # This module can be built as a plugin
 ifeq ($(ENABLE_COMET), DYNAMIC_PLUGIN)

@@ -31,6 +31,7 @@
 #include "comet/scene.h"
 #include "comet/screen.h"
 #include "comet/talktext.h"
+#include "comet/walkpath.h"
 #include "graphics/cursorman.h"
 
 namespace Comet {
@@ -39,6 +40,8 @@ namespace Comet {
 static const int kMaxWalkTicks = 200;
 // or that no longer gets anywhere
 static const int kStuckTicks = 30;
+// How often one click's walk may be planned again
+static const int kMaxReplans = 3;
 // How long to keep walking into an exit once there
 static const int kMaxExitTicks = 40;
 static const int kNoVerb = GuiCommandBar::kCBANone;
@@ -61,6 +64,9 @@ void PointClick::reset() {
 	_action = kNoVerb;
 	_exitDirection = 0;
 	_attempt = 0;
+	_legs.clear();
+	_nextLeg = 0;
+	_replans = 0;
 	_ticks = 0;
 	_stuckTicks = 0;
 }
@@ -111,11 +117,18 @@ int PointClick::update() {
 		// Scripts may block single directions; the walk must not go where the keys could not
 		static const int kDirectionBits[5] = { 0, 1, 8, 2, 4 };
 		if ((_vm->_input->getBlockedInput() & kDirectionBits[hero->_direction]) || ++_ticks > kMaxWalkTicks || isStuck()) {
+			giveUp();
+		} else if (detour) {
+			// Something is in the way, a character who moved for instance
 			hero->stopWalking();
-			reset();
+			if (++_replans > kMaxReplans || !planWalk())
+				giveUp();
 		}
 		return 0;
 	}
+
+	if (_nextLeg < _legs.size() && walkNextLeg())
+		return 0;
 
 	// The walk has ended
 	switch (_goal) {
@@ -123,7 +136,7 @@ int PointClick::update() {
 		const int direction = directionSeeingItem();
 		if (direction)
 			actOnItem(direction);
-		else if (!walkNextToItem())
+		else
 			reset();
 		break;
 	}
@@ -136,10 +149,7 @@ int PointClick::update() {
 		reset();
 		break;
 	case kGoalZone:
-		if (isHeroInZone())
-			arriveInZone();
-		else if (!walkIntoZone())
-			reset();
+		giveUp();
 		return 0;
 	default:
 		if (_action != kNoVerb) {
@@ -199,34 +209,100 @@ void PointClick::handleClick(int x, int y) {
 			// Already within sight of it
 			hero->stopWalking();
 			actOnItem(direction);
-		} else if (!walkNextToItem()) {
-			reset();
+			return;
 		}
-		return;
-	}
-
-	if (target.isZone) {
+	} else if (target.isZone) {
 		_goal = kGoalZone;
 		_zone = target.zone;
 		// Looking and talking need no walk from inside the zone; a plain walk still goes where clicked
 		if (_action != kNoVerb && isHeroInZone()) {
 			hero->stopWalking();
 			arriveInZone();
-		} else if (!walkIntoZone()) {
-			if (isHeroInZone())
-				arriveInZone();
-			else
-				reset();
+			return;
 		}
-		return;
+	} else {
+		_exitDirection = target.exitDirection;
+		_goal = _exitDirection ? kGoalExit : kGoalWalk;
 	}
 
-	_exitDirection = target.exitDirection;
-	_goal = _exitDirection ? kGoalExit : kGoalWalk;
-	if (!walkTo(x, y)) {
+	if (!planWalk())
+		reset();
+}
+
+// How well a spot serves the click, smaller being better, or -1 if not at all
+int PointClick::rateSpot(const Common::Point &pos) const {
+	Actor *hero = _vm->_actors->getActor(0);
+
+	if (_goal == kGoalItem) {
+		const Common::Point old(hero->_x, hero->_y);
+		hero->_x = pos.x;
+		hero->_y = pos.y;
+		const bool seen = directionSeeingItem() != 0;
+		hero->_x = old.x;
+		hero->_y = old.y;
+		// Preferably just below it
+		return seen ? ABS(pos.x - _itemPos.x) + ABS(pos.y - (_itemPos.y + 30)) : -1;
+	}
+
+	if (_goal == kGoalZone) {
+		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		if (!_vm->rectCompare(_zone, box))
+			return -1;
+	}
+
+	return ABS(pos.x - _clickPos.x) + ABS(pos.y - _clickPos.y);
+}
+
+// Finds the best spot the hero can reach and starts towards it
+bool PointClick::planWalk() {
+	Actor *hero = _vm->_actors->getActor(0);
+	WalkPath path(_vm->_scene, _vm->_actors);
+	path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
+
+	int best = -1, bestRating = 0;
+	for (int pass = 0; pass < 2 && best < 0; pass++) {
+		if (pass == 1) {
+			// Nowhere serves, so just come as close to the click as possible
+			_goal = kGoalWalk;
+			_action = kNoVerb;
+		}
+		for (int i = 0; i < path.getSpotCount(); i++) {
+			const int rating = rateSpot(path.getSpot(i));
+			// The spots come nearest first, which settles equal ratings
+			if (rating >= 0 && (best < 0 || rating < bestRating)) {
+				best = i;
+				bestRating = rating;
+			}
+		}
+	}
+	if (best < 0)
+		return false;
+
+	path.getLegs(best, _legs);
+	_nextLeg = 0;
+	if (!walkNextLeg()) {
 		// Already there: the next tick finishes the job
 		_walkDest = Common::Point(hero->_x, hero->_y);
 	}
+	return true;
+}
+
+bool PointClick::walkNextLeg() {
+	while (_nextLeg < _legs.size()) {
+		const Common::Point &leg = _legs[_nextLeg++];
+		if (walkTo(leg.x, leg.y))
+			return true;
+	}
+	return false;
+}
+
+// Ends a walk, still doing what was asked if the hero got far enough
+void PointClick::giveUp() {
+	_vm->_actors->getActor(0)->stopWalking();
+	if (_goal == kGoalZone && isHeroInZone())
+		arriveInZone();
+	else
+		reset();
 }
 
 PointClick::Target PointClick::findTarget(int x, int y) const {
@@ -284,19 +360,6 @@ bool PointClick::isHeroInZone() const {
 	return _vm->isPlayerInZone(_zone.left, _zone.top, _zone.right, _zone.bottom);
 }
 
-// Tries the clicked spot, then the middle, lower and upper part of the zone
-bool PointClick::walkIntoZone() {
-	const int centerX = (_zone.left + _zone.right) / 2, centerY = (_zone.top + _zone.bottom) / 2;
-	const Common::Point spots[] = { _clickPos, Common::Point(centerX, centerY),
-		Common::Point(centerX, _zone.bottom), Common::Point(centerX, _zone.top) };
-	while (_attempt < ARRAYSIZE(spots)) {
-		const Common::Point &spot = spots[_attempt++];
-		if (walkTo(CLIP<int>(spot.x, 0, 319), CLIP<int>(spot.y, 0, 199)))
-			return true;
-	}
-	return false;
-}
-
 void PointClick::arriveInZone() {
 	if (_action != kNoVerb) {
 		faceClick();
@@ -325,17 +388,6 @@ bool PointClick::walkTo(int x, int y) {
 		return false;
 	_walkDest = Common::Point(hero->_walkDestX, hero->_walkDestY);
 	return true;
-}
-
-// Tries spots below, left and right of the item in turn
-bool PointClick::walkNextToItem() {
-	static const int kOffsets[][2] = { { 0, 30 }, { -35, 16 }, { 35, 16 }, { 0, 60 } };
-	while (_attempt < ARRAYSIZE(kOffsets)) {
-		const int *offset = kOffsets[_attempt++];
-		if (walkTo(_itemPos.x + offset[0], CLIP(_itemPos.y + offset[1], 0, 199)))
-			return true;
-	}
-	return false;
 }
 
 // The direction to face so that the item is in the line of sight, 0 if none
