@@ -313,6 +313,11 @@ bool PointClick::planWalk() {
 		return false;
 
 	path.getLegs(best, _legs);
+	// Should the search not get away from where the hero stands, the game's own walking may
+	if (path.getSpotCount() <= 1) {
+		_legs.clear();
+		_legs.push_back(_clickPos);
+	}
 	_nextLeg = 0;
 	if (!walkNextLeg()) {
 		// Already there: the next tick finishes the job

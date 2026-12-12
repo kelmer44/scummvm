@@ -35,15 +35,19 @@ Common::Point WalkPath::toPoint(int cell) const {
 	return Common::Point(_origin.x + (cell % kColumns) * kStep, _origin.y + (cell / kColumns) * kStep);
 }
 
-bool WalkPath::isFree(const Common::Point &pos, int margin, bool aboveFloorAllowed) const {
+bool WalkPath::isFree(const Common::Point &pos, int margin, int walkerDirection) const {
 	if (pos.x < 0 || pos.x > 319 || pos.y < 0 || pos.y > 199)
 		return false;
 	Common::Rect box(pos.x - _deltaX - margin, pos.y - _deltaY - margin, pos.x + _deltaX + margin, MIN(pos.y + margin, 199));
 	Common::Rect obstacle;
 	// The floor's upper line and the screen's sides, as walking up, right and left meet them
-	if (!aboveFloorAllowed && (_scene->checkCollisionWithBounds(box, 1) || _scene->checkCollisionWithBounds(box, 2) ||
-		_scene->checkCollisionWithBounds(box, 4)))
+	if (walkerDirection) {
+		if (_scene->checkCollisionWithBounds(box, walkerDirection))
+			return false;
+	} else if (_scene->checkCollisionWithBounds(box, 1) || _scene->checkCollisionWithBounds(box, 2) ||
+		_scene->checkCollisionWithBounds(box, 4)) {
 		return false;
+	}
 	return !_scene->checkCollisionWithBlockingRects(box, obstacle) && !_actors->checkCollisionWithActors(0, box, obstacle);
 }
 
@@ -90,8 +94,9 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 
 			// A hero standing against something may leave it without the room to spare
 			const bool tight = !isFree(toPoint(cell), 1);
-			// Entering a room can leave the hero above the floor's upper line, from where the game only lets it walk down
-			const bool aboveFloor = tight && !isFree(toPoint(cell), 0);
+			// Entering a room can leave the hero above the floor's upper line or against the side of the screen,
+			// from where the game still lets it walk away
+			const bool outside = tight && !isFree(toPoint(cell), 0);
 			const uint32 triggers = getTriggers(toPoint(cell));
 			for (int direction = 0; direction < kDirections; direction++) {
 				const int column = cell % kColumns;
@@ -105,8 +110,8 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 				for (uint32 entered = getTriggers(toPoint(next)) & ~triggers; entered; entered &= entered - 1)
 					nextCost += kTriggerCost;
 				const int nextState = next * kDirections + direction;
-				const bool down = direction == 2;
-				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight ? 0 : 1, aboveFloor && down))
+				// The walker numbers up, right, down and left from 1
+				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight ? 0 : 1, outside ? direction + 1 : 0))
 					continue;
 				costs[nextState] = nextCost;
 				_parents[nextState] = state;

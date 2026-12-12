@@ -70,7 +70,8 @@ private:
 	Common::Point toPoint(int cell) const;
 	uint32 getTriggers(const Common::Point &pos) const;
 	// Whether the hero fits at a spot with some room to spare
-	bool isFree(const Common::Point &pos, int margin, bool aboveFloorAllowed = false) const;
+	// With a walker's direction, the floor and the screen's sides are only checked as walking that way does
+	bool isFree(const Common::Point &pos, int margin, int walkerDirection = 0) const;
 };
 
 } // End of namespace Comet
