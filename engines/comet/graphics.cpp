@@ -23,7 +23,6 @@
 #include "comet/graphics.h"
 #include "graphics/cursorman.h"
 #include "graphics/surface.h"
-#include "graphics/palette.h"
 #include "graphics/primitives.h"
 
 namespace Comet {
