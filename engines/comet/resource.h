@@ -58,8 +58,8 @@ protected:
 	uint32 _textSize;
 	uint32 *_stringOffsets;
 	bool hasString(uint stringIndex) const;
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 };
 
 // FontResource
@@ -77,8 +77,8 @@ private:
 	byte *_charInfo;
 	int _charHeight, _bytesPerLine;
 protected:
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 };
 
 enum AnimationCommandType {
@@ -186,8 +186,8 @@ protected:
 	Common::Array<AnimationElement*> _elements;
 	Common::Array<AnimationCel*> _cels;
 	Common::Array<AnimationFrameList*> _anims;
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 	void loadOffsets(Common::SeekableReadStream &sourceS, OffsetArray &offsets);
 };
 
@@ -201,8 +201,8 @@ public:
 	byte *getScreen() const { return _screen; }
 protected:
 	byte *_screen;
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 };
 
 // SoundResource
@@ -218,8 +218,8 @@ public:
 protected:
 	byte *_data;
 	int32 _dataSize;
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 };
 
 // ScriptResource
@@ -234,8 +234,8 @@ public:
 protected:
 	byte *_scriptData;
 	uint32 _scriptSize;
-	void free();
-	void internalLoad(Common::MemoryReadStream &stream);
+	void free() override;
+	void internalLoad(Common::MemoryReadStream &stream) override;
 };
 
 } // End of namespace Comet

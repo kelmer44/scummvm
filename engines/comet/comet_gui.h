@@ -43,11 +43,11 @@ enum GuiPageIdent {
 
 class GuiPage {
 public:
-	GuiPage(CometEngine *vm) : _vm(vm) {};
-	virtual ~GuiPage() {};
+	GuiPage(CometEngine *vm) : _vm(vm) {}
+	virtual ~GuiPage() {}
 	virtual int run() = 0;
 	virtual void draw() {
-	};
+	}
 protected:
 	CometEngine *_vm;
 	void drawIcon(int elementIndex, int x = 0, int y = 0);
@@ -58,8 +58,8 @@ protected:
 
 class GuiInventory : public GuiPage {
 public:
-	GuiInventory(CometEngine *vm) : GuiPage(vm) {};
-	int run();
+	GuiInventory(CometEngine *vm) : GuiPage(vm) {}
+	int run() override;
 	// Whether Down / Up moves the selection within the page (false: the list scrolls or stays), and where the pointer goes when it is on the selected slot
 	static bool canStepSelection(bool down, int selected, int first, int itemCount);
 	static bool arrowPointer(bool down, int selected, int first, int itemCount, int x, int y, int &newX, int &newY);
@@ -70,9 +70,9 @@ protected:
 
 class GuiJournal : public GuiPage {
 public:
-	GuiJournal(CometEngine *vm) : GuiPage(vm) {};
-	int run();
-	void draw();
+	GuiJournal(CometEngine *vm) : GuiPage(vm) {}
+	int run() override;
+	void draw() override;
 	// How far the arrow keys move the pointer: Right with the pointer on the left page jumps it to the right page, Left with it on the right page back (0 otherwise)
 	static int arrowPointerShift(bool nextPage, int mouseX, int mouseY);
 protected:
@@ -86,9 +86,9 @@ protected:
 
 class GuiCommandBar : public GuiPage {
 public:
-	GuiCommandBar(CometEngine *vm) : GuiPage(vm), _commandBarSelectedItem(0) {};
-	int run();
-	void draw();
+	GuiCommandBar(CometEngine *vm) : GuiPage(vm), _commandBarSelectedItem(0) {}
+	int run() override;
+	void draw() override;
 	enum {
 		kCBANone		= -1,
 		kCBAExit		= -2,
@@ -113,9 +113,9 @@ protected:
 
 class GuiTownMap : public GuiPage {
 public:
-	GuiTownMap(CometEngine *vm) : GuiPage(vm) {};
-	int run();
-	void draw();
+	GuiTownMap(CometEngine *vm) : GuiPage(vm) {}
+	int run() override;
+	void draw() override;
 	// The map's rules without any drawing
 	// Where the cursor starts: the pointer position of the place the player is in (location = scene % 30; the original reads past the 23 pointer
 	// positions into the place rectangles for 23 to 29)
@@ -133,8 +133,8 @@ public:
 // The CD's "RETURN TO DOS ?" question
 class GuiQuitQuestion : public GuiPage {
 public:
-	GuiQuitQuestion(CometEngine *vm) : GuiPage(vm) {};
-	int run();
+	GuiQuitQuestion(CometEngine *vm) : GuiPage(vm) {}
+	int run() override;
 	bool ask();
 	enum Answer { kStay, kYes, kNo };
 	static bool isYesKey(Common::Language language, Common::KeyCode keyCode);
@@ -145,9 +145,9 @@ public:
 
 class GuiMainMenu : public GuiPage {
 public:
-	GuiMainMenu(CometEngine *vm) : GuiPage(vm), _mainMenuSelectedItem(0) {};
-	int run();
-	void draw();
+	GuiMainMenu(CometEngine *vm) : GuiPage(vm), _mainMenuSelectedItem(0) {}
+	int run() override;
+	void draw() override;
 	static bool isQuitYesKey(Common::Language language, Common::KeyCode keyCode);
 	// Where the pointer goes when Down / Up moves the selection (true: it was on the selected entry and moves with it)
 	static bool arrowPointer(int selected, bool down, int x, int y, int &newX, int &newY);
@@ -160,9 +160,9 @@ protected:
 
 class GuiOptionsMenu : public GuiPage {
 public:
-	GuiOptionsMenu(CometEngine *vm) : GuiPage(vm), _driveLetter(2), _shownDrive(2), _optionsMenuSelectedItem(0) {};
-	int run();
-	void draw();
+	GuiOptionsMenu(CometEngine *vm) : GuiPage(vm), _driveLetter(2), _shownDrive(2), _optionsMenuSelectedItem(0) {}
+	int run() override;
+	void draw() override;
 	// The floppy's options screen: six rows (0 music, 1 sample volume, 2 text speed, 3 game speed, 4 drive letter, 5 language), values as shown
 	struct FloppyOptions {
 		int row, music, sample, textPosition, speed, drive, language;
@@ -198,9 +198,9 @@ protected:
 
 class GuiPuzzle : public GuiPage {
 public:
-	GuiPuzzle(CometEngine *vm) : GuiPage(vm), _puzzleSprite(nullptr), _fingerBackground(nullptr) {};
-	int run();
-	void draw();
+	GuiPuzzle(CometEngine *vm) : GuiPage(vm), _puzzleSprite(nullptr), _fingerBackground(nullptr) {}
+	int run() override;
+	void draw() override;
 	// The board rules, without any drawing; tiles are indexed [column][row], columns and rows 1..4 are the visible ones
 	static void slideColumnTiles(uint16 tiles[6][6], int column, int direction);
 	static void slideRowTiles(uint16 tiles[6][6], int row, int direction);
@@ -260,9 +260,9 @@ struct SavegameItem {
 
 class GuiSaveLoadMenu : public GuiPage {
 public:
-	GuiSaveLoadMenu(CometEngine *vm) : GuiPage(vm), _asSaveMenu(false), _titleMode(false) {};
-	int run();
-	void draw();
+	GuiSaveLoadMenu(CometEngine *vm) : GuiPage(vm), _asSaveMenu(false), _titleMode(false) {}
+	int run() override;
+	void draw() override;
 	void setAsSaveMenu(bool value) { _asSaveMenu = value; }
 	void setTitleMode(bool value) { _titleMode = value; }
 protected:
