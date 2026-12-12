@@ -23,6 +23,7 @@
 #define COMET_INPUT_H
 
 #include "common/events.h"
+#include "common/rect.h"
 #include "common/serializer.h"
 
 #include "comet/console.h"
@@ -60,6 +61,10 @@ public:
 	int getMouseCursorDirection() const { return _mouseCursorDirection; }
 	bool isCurrentArrowKeyDirectionBlocked() const { return (_blockedInput & _arrowDirection) != 0; }
 	bool isButtonPressed();
+	// A left click since the last call, for the point and click option
+	bool takeClick(Common::Point &pos) { const bool had = _hasClick; _hasClick = false; pos = _clickPos; return had; }
+	bool takeRightClick() { const bool had = _hasRightClick; _hasRightClick = false; return had; }
+	void clearClicks() { _hasClick = _hasRightClick = false; }
 	void dispatchReturnKey() { _returnDispatched = true; }
 	void latchDispatchedKey() { _returnLatched = _returnDispatched; _returnDispatched = false; }
 	int getWalkDirection();
@@ -77,6 +82,8 @@ protected:
 	int _keyDirection;
 	int _mouseX, _mouseY;
 	bool _leftButton, _rightButton;
+	bool _hasClick, _hasRightClick;
+	Common::Point _clickPos;
 	byte _blockedInput;
 	bool _mouseWalking;
 	int _mouseCursorDirection;

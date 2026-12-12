@@ -140,9 +140,9 @@ uint16 Scene::checkCollisionWithBlockingRects(Common::Rect &rect, Common::Rect &
 	return 0;
 }
 
-void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) {
+void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) const {
 
-	SceneExitItem *exitItem = &_exits[index];
+	const SceneExitItem *exitItem = &_exits[index];
 
 	x1 = exitItem->x1;
 	x2 = exitItem->x2;
@@ -161,6 +161,16 @@ void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) {
 	if (y1 > y2)
 		SWAP(y1, y2);
 
+}
+
+int Scene::findExitAt(int x, int y, int margin) const {
+	for (uint index = 0; index < _exits.size(); index++) {
+		int x1, y1, x2, y2;
+		getExitRect(index, x1, y1, x2, y2);
+		if (x >= x1 - margin && x <= x2 + margin && y >= y1 - margin && y <= y2 + margin)
+			return _exits[index].directionIndex;
+	}
+	return 0;
 }
 
 void Scene::findExitRect(int sceneNumber, int moduleNumber, int direction, int &x1, int &y1, int &x2, int &y2, int &outDirection) {
@@ -385,16 +395,41 @@ void Scene::noteScriptZone(ScriptZone::Kind kind, const byte *args) {
 	_scriptZones.push_back(zone);
 }
 
+bool Scene::isZoneCurrent(const ScriptZone &zone) const {
+	// Scripts do not reach every test on every tick. A loaded game can set the counter back
+	const int keepTicks = 45;
+	const int age = _vm->_gameLoopCounter - zone.lastSeen;
+	return age >= 0 && age <= keepTicks && zone.rect.left < zone.rect.right && zone.rect.top <= zone.rect.bottom;
+}
+
+const ScriptZone *Scene::findScriptZoneAt(int x, int y, ScriptZone::Kind kind, bool wholeRoom) const {
+	const ScriptZone *found = nullptr;
+	int foundArea = 0;
+	for (uint i = 0; i < _scriptZones.size(); i++) {
+		const ScriptZone &zone = _scriptZones[i];
+		const Common::Rect &r = zone.rect;
+		// The edges belong to the zone, as in the scripts' own test
+		if (zone.kind != kind || !isZoneCurrent(zone) || x < r.left || x > r.right || y < r.top || y > r.bottom)
+			continue;
+		if (!wholeRoom && r.width() >= 300 && r.height() >= 190)
+			continue;
+		const int area = (r.right - r.left + 1) * (r.bottom - r.top + 1);
+		if (!found || area < foundArea) {
+			found = &zone;
+			foundArea = area;
+		}
+	}
+	return found;
+}
+
 // Debug overlay: the zones the scripts tested lately (look, talk, other) and the items
 void Scene::drawDebugZones() {
 	// look: white, talk: orange, other: yellow
 	static const byte kColors[] = { 7, 21, 19 };
-	// Scripts do not reach every test on every tick
-	const int keepTicks = 45;
 	for (uint i = 0; i < _scriptZones.size(); i++) {
 		const ScriptZone &zone = _scriptZones[i];
 		const Common::Rect &r = zone.rect;
-		if (_vm->_gameLoopCounter - zone.lastSeen <= keepTicks && r.left < r.right && r.top <= r.bottom)
+		if (isZoneCurrent(zone))
 			_vm->_screen->frameRect(r.left, r.top, MIN<int>(r.right, 319), MIN<int>(r.bottom, 199), kColors[zone.kind]);
 	}
 	for (uint i = 0; i < _sceneItems.size(); i++)
