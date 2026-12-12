@@ -309,6 +309,7 @@ void Scene::clear() {
 	_exits.clear();
 	_sceneItems.clear();
 	_scriptZones.clear();
+	_talkActorSeen.clear();
 }
 
 void Scene::initBlockingRectsFromAnimation(AnimationResource *animation) {
@@ -395,11 +396,56 @@ void Scene::noteScriptZone(ScriptZone::Kind kind, const byte *args) {
 	_scriptZones.push_back(zone);
 }
 
+// How long a test counts after the scripts made it: they do not reach every test on every tick
+static const int kKeepTicks = 45;
+
+void Scene::noteTalkActor(int actorIndex) {
+	while ((int)_talkActorSeen.size() <= actorIndex)
+		_talkActorSeen.push_back(-1);
+	_talkActorSeen[actorIndex] = _vm->_gameLoopCounter;
+}
+
+bool Scene::isTalkActor(int actorIndex) const {
+	if (actorIndex >= (int)_talkActorSeen.size() || _talkActorSeen[actorIndex] < 0)
+		return false;
+	const int age = _vm->_gameLoopCounter - _talkActorSeen[actorIndex];
+	return age >= 0 && age <= kKeepTicks;
+}
+
+void Scene::clearCharacterBounds() {
+	for (int i = 0; i < kMaxCharacters; i++)
+		_characterBounds[i] = Common::Rect();
+}
+
+void Scene::beginCharacter() {
+	_screenBefore.resize(320 * 200);
+	_vm->_screen->copyToScreen(&_screenBefore[0]);
+}
+
+// The character covers what its drawing changed
+void Scene::endCharacter(int actorIndex) {
+	Common::Array<byte> after(320 * 200);
+	_vm->_screen->copyToScreen(&after[0]);
+
+	int left = 320, top = 200, right = 0, bottom = 0;
+	for (int y = 0; y < 200; y++) {
+		for (int x = 0; x < 320; x++) {
+			if (after[y * 320 + x] != _screenBefore[y * 320 + x]) {
+				left = MIN(left, x);
+				top = MIN(top, y);
+				right = MAX(right, x + 1);
+				bottom = MAX(bottom, y + 1);
+			}
+		}
+	}
+	if (left < right && actorIndex < kMaxCharacters)
+		_characterBounds[actorIndex] = Common::Rect(left, top, right, bottom);
+}
+
 bool Scene::isZoneCurrent(const ScriptZone &zone) const {
-	// Scripts do not reach every test on every tick. A loaded game can set the counter back
-	const int keepTicks = 45;
+	// A loaded game can set the counter back
 	const int age = _vm->_gameLoopCounter - zone.lastSeen;
-	return age >= 0 && age <= keepTicks && zone.rect.left < zone.rect.right && zone.rect.top <= zone.rect.bottom;
+	return age >= 0 && age <= kKeepTicks && zone.rect.left < zone.rect.right && zone.rect.top <= zone.rect.bottom;
 }
 
 const ScriptZone *Scene::findScriptZoneAt(int x, int y, ScriptZone::Kind kind, bool wholeRoom) const {
@@ -435,6 +481,12 @@ void Scene::drawDebugZones() {
 	for (uint i = 0; i < _sceneItems.size(); i++)
 		if (_sceneItems[i].active)
 			_vm->_screen->frameRect(_sceneItems[i].x - 8, _sceneItems[i].y - 8, _sceneItems[i].x + 8, _sceneItems[i].y + 8, 220);
+	// Characters: orange if the scripts let the hero talk to them, else red
+	for (int i = 1; i < kMaxCharacters; i++) {
+		const Common::Rect &r = _characterBounds[i];
+		if (!r.isEmpty())
+			_vm->_screen->frameRect(r.left, r.top, r.right - 1, r.bottom - 1, isTalkActor(i) ? kColors[ScriptZone::kTalk] : 242);
+	}
 }
 
 void Scene::sync(Common::Serializer &s) {

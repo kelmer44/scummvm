@@ -296,7 +296,8 @@ bool Input::isButtonPressed() {
 	if (_vm->isFloppy())
 		return (!_vm->isDemo() && _lastKey == Common::KEYCODE_RETURN) || (_spaceDown && !isCurrentArrowKeyDirectionBlocked() && !_vm->_dialog->isRunning());
 	// On the CD, Return counts if the in-game key handling took it, even when the key has been released since
-	return _returnLatched || _leftButton || _rightButton;
+	// With point and click the right button only chooses what the left one does
+	return _returnLatched || _leftButton || (_rightButton && !_vm->_pointClick);
 }
 
 int Input::getWalkDirection() {

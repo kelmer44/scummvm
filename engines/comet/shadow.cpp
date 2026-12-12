@@ -428,9 +428,17 @@ void CometEngine::enqueueActorForDrawing(int y, int actorIndex) {
 void CometEngine::drawSpriteQueue() {
 	int objectCmdIndex = 0;
 	_screen->setClipRect(0, 0, 320, 200);
+	_scene->clearCharacterBounds();
 	for (uint32 i = 0; i < _spriteDrawQueue.size(); i++) {
 		if (_spriteDrawQueue[i].index < 16) {
-			drawActor(_spriteDrawQueue[i].index);
+			// Point and click and the zones view need to know where the characters are on the screen
+			const int index = _spriteDrawQueue[i].index;
+			const bool measure = index != 0 && (debugZones || (_pointClick && _scene->isTalkActor(index)));
+			if (measure)
+				_scene->beginCharacter();
+			drawActor(index);
+			if (measure)
+				_scene->endCharacter(index);
 		} else {
 			AnimationCommand *cmd = _sceneDecorationSprite->getElementCommand(0, objectCmdIndex);
 			cmd->draw(_screen, _sceneDecorationSprite, 0, 0, 0);
