@@ -300,10 +300,14 @@ Common::Error CometEngine::run() {
 	} else
 		CursorMan.showMouse(false);
 
+	// A save chosen from the launcher that cannot be loaded ends the run, as the game has no screen to report it on yet
+	Common::Error result = Common::kNoError;
 	if (ConfMan.hasKey("save_slot") && !isDemo()) {
-		int saveSlot = ConfMan.getInt("save_slot");
+		const int saveSlot = ConfMan.getInt("save_slot");
 		if (saveSlot >= 0 && saveSlot <= kAutosaveSlot)
-			loadGameState(saveSlot);
+			result = loadGameState(saveSlot);
+		else
+			result = Common::kReadingFailed;
 	} else if (getGameID() == GID_COMET && !isDemo()) {
 		if (ConfMan.getInt("boot_param") != 1) {
 			// Play the intro
@@ -327,7 +331,7 @@ Common::Error CometEngine::run() {
 	_screen->clear();
 	_screen->update();
 
-	if (!shouldQuit()) {
+	if (result.getCode() == Common::kNoError && !shouldQuit()) {
 		if (getGameID() == GID_COMET) {
 			cometMainLoop();
 		} else if (getGameID() == GID_MUSEUM) {
@@ -339,7 +343,7 @@ Common::Error CometEngine::run() {
 	delete _input;
 	delete _systemMouseCursor;
 
-	return Common::kNoError;
+	return result;
 }
 
 } // End of namespace Comet
