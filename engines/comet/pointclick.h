@@ -25,6 +25,10 @@
 #include "common/array.h"
 #include "common/rect.h"
 
+namespace Graphics {
+struct Surface;
+}
+
 namespace Comet {
 
 class CometEngine;
@@ -47,13 +51,15 @@ public:
 	// An item taken from the inventory screen follows the mouse until it is used or put away
 	void holdItem(int itemIndex) { _heldItem = itemIndex; }
 	void dropItem() { _heldItem = -1; }
+	// A click on the hero asks for the inventory, which the main loop opens
+	bool takeInventoryRequest() { const bool asked = _inventoryRequested; _inventoryRequested = false; return asked; }
 	bool isHoldingItem() const { return _heldItem >= 0; }
 	// Whether the hero is free to be told what to do, so that the right button picks among actions
 	bool isChoosing() const;
 
 private:
 	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
-	enum Icon { kIconNone, kIconTalk, kIconGet, kIconUse, kIconLook, kIconWalk, kIconExit, kIconCount };
+	enum Icon { kIconNone, kIconTalk, kIconGet, kIconUse, kIconLook, kIconWalk, kIconExit, kIconBag, kIconCount };
 
 	// One thing a click at a point can do
 	struct Target {
@@ -92,6 +98,7 @@ private:
 	uint _choice;
 	bool _cursorShown;
 	int _heldItem;
+	bool _inventoryRequested;
 	int _exitDirection;
 	// The legs of the current walk and the next one to start
 	Common::Array<Common::Point> _legs;
@@ -120,9 +127,19 @@ private:
 	SceneItem *findItem(int x, int y) const;
 	bool isHeroInZone() const;
 	void arriveInZone();
+	bool isPoseChanging() const;
 	int findCharacter(int x, int y) const;
 	void arriveAtCharacter();
+	// Where the arrow and the picture go in the cursor, the arrow's tip being its hot spot
+	enum CursorSide { kSideLeft = 1, kSideAbove = 2, kSideCount = 4 };
+	struct CursorLayout {
+		Common::Point arrow, picture;
+		int width, height;
+	};
+	int getCursorSide() const;
+	CursorLayout getCursorLayout(int side, int pictureWidth, int pictureHeight) const;
 	void showCursor(Icon icon);
+	Graphics::Surface *createSatchel() const;
 	// The held item as the cursor, with the arrow where it can be used
 	void showItemCursor(bool onTarget);
 	// What the held item would be used on at a point; false if nothing is there
