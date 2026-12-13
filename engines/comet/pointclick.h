@@ -59,7 +59,7 @@ public:
 
 private:
 	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
-	enum Icon { kIconNone, kIconTalk, kIconGet, kIconUse, kIconLook, kIconWalk, kIconExit, kIconBag, kIconCount };
+	enum Icon { kIconNone, kIconTalk, kIconGet, kIconLook, kIconWalk, kIconExit, kIconBag, kIconCount };
 
 	// One thing a click at a point can do
 	struct Target {
@@ -139,7 +139,7 @@ private:
 	int getCursorSide() const;
 	CursorLayout getCursorLayout(int side, int pictureWidth, int pictureHeight) const;
 	void showCursor(Icon icon);
-	Graphics::Surface *createSatchel() const;
+	Graphics::Surface *createPicture(Icon icon) const;
 	// The held item as the cursor, with the arrow where it can be used
 	void showItemCursor(bool onTarget);
 	// What the held item would be used on at a point; false if nothing is there

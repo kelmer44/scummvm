@@ -49,14 +49,76 @@ static const int kMaxReplans = 3;
 // How long to keep walking into an exit once there
 static const int kMaxExitTicks = 40;
 static const int kNoVerb = GuiCommandBar::kCBANone;
-// The picture of a verb on the verb bar, without its frame: the verbs are 45 pixels apart
-static const int kIconX = 15, kIconY = 11, kIconStep = 45, kIconWidth = 20, kIconHeight = 18;
-// The cursor: the arrow, with the verb below and to the right of it
+// The cursor: the arrow, with a picture below and to the right of it
 static const int kArrowSize = 16, kIconOffset = 10;
 // The largest picture that goes with the arrow
 static const int kMaxPictureWidth = 32, kMaxPictureHeight = 18;
-// A satchel for the inventory, which the game has no picture of. '.' is see-through
-static const char *const kSatchel[] = {
+// Our own pictures for the cursor. '.' is see-through, the other letters are those of kArtColors
+static const char *const kTalkArt[] = {
+	"...KKKKKKKKKKKK...",
+	".KKCCCCCCCCCCCCKK.",
+	".KCCCCCCCCCCCCCCK.",
+	"KCCCCCCCCCCCCCCCCK",
+	"KCCKKCCCKKCCCKKCCK",
+	"KCCKKCCCKKCCCKKCCK",
+	"KCCCCCCCCCCCCCCCCK",
+	".KCCCCCCCCCCCCCCK.",
+	".KKCCCCCCCCCCCCKK.",
+	"...KKCCCKKKKKKK...",
+	"....KCCK..........",
+	"...KCCK...........",
+	"...KCK............",
+	"...KK.............",
+};
+static const char *const kHandArt[] = {
+	"..KKK.............",
+	".KToKKKK..........",
+	"KToHHHhhoKK.......",
+	"KooHhhhhhHUK......",
+	"KToHhhhhhhhHK.....",
+	".KToHhhhhhhhHK....",
+	"..KToSHHhHhHhhK...",
+	"...KToSHHoHHoHhK..",
+	"....KUoHHThHThHhK.",
+	".....KToHUhSUhSUhK",
+	".....KSHUhHUhHUhHK",
+	"......KoHUhSUhHUhK",
+	"......KSHUhHUhHKK.",
+	".....KTHUhHUhHUK..",
+	"......KKKKKKKKK...",
+};
+static const char *const kEyeArt[] = {
+	".....VVVVVVVV.....",
+	"..VVVUUUUUUUUVVV..",
+	".VUU..........UUV.",
+	"..................",
+	"....TTTTTTTTTT....",
+	"..TTHHhhhhhhHHTT..",
+	".THHkkkkkkkkkkHHT.",
+	".kkkkwnBBBBnwkkkk.",
+	"kkWWWnBWkkBBnWWWkk",
+	".kwWWnBBkkBBnWWwk.",
+	"..kwwwnbbbbnwwwk..",
+	"...TkkwnnnnwkkT...",
+	"....SSTTTTTTSS....",
+};
+static const char *const kExitArt[] = {
+	".KKKKKKKKKK.......",
+	".KDDDDDDDDK.......",
+	".KDMMMMMMDK.......",
+	".KDMLLLLMDK..KK...",
+	".KDMLMMLMDK..KGK..",
+	".KDMLLLLMDKKKKGGK.",
+	".KDMMMMMMDKGGGGGGK",
+	".KDMMMMGGDKGGGGGGK",
+	".KDMMMMMMDKKKKGGK.",
+	".KDMLLLLMDK..KGK..",
+	".KDMLMMLMDK..KK...",
+	".KDMLLLLMDK.......",
+	".KDMMMMMMDK.......",
+	".KKKKKKKKKKK......",
+};
+static const char *const kSatchelArt[] = {
 	"......KKKKKK......",
 	".....KDDDDDDK.....",
 	"....KDK....KDK....",
@@ -73,11 +135,21 @@ static const char *const kSatchel[] = {
 	".KDDDDDDDDDDDDDDK.",
 	"..KKKKKKKKKKKKKK..",
 };
-// Outline, dark leather, leather, light leather, brass
-static const char kSatchelLetters[] = "KDMLG";
-static const byte kSatchelColors[][3] = { { 36, 16, 8 }, { 112, 52, 16 }, { 172, 88, 28 }, { 228, 148, 72 }, { 244, 212, 40 } };
-// Pictures from the icon sprite that are not on the verb bar: the walking figure of the map and "EXIT"
-static const int kWalkCel = 26, kExitCel = 13;
+struct ArtColor {
+	char letter;
+	byte r, g, b;
+};
+static const ArtColor kArtColors[] = {
+	{ 'K', 36, 16, 8 }, { 'D', 112, 52, 16 }, { 'M', 172, 88, 28 },
+	{ 'L', 228, 148, 72 }, { 'G', 244, 212, 40 }, { 'C', 244, 228, 192 },
+	{ 'W', 255, 252, 244 }, { 'w', 207, 196, 196 }, { 'B', 60, 112, 200 },
+	{ 'b', 130, 190, 240 }, { 'n', 24, 44, 100 }, { 'k', 35, 22, 18 },
+	{ 'h', 255, 227, 207 }, { 'H', 255, 187, 147 }, { 'S', 255, 143, 79 },
+	{ 'o', 235, 103, 23 }, { 'T', 183, 79, 0 }, { 'U', 147, 59, 0 },
+	{ 'V', 95, 39, 0 },
+};
+// The walking figure of the map, from the icon sprite
+static const int kWalkCel = 26;
 // The area around a character from which the scripts let the hero talk to it
 static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
@@ -688,22 +760,50 @@ PointClick::CursorLayout PointClick::getCursorLayout(int side, int pictureWidth,
 	return layout;
 }
 
-// The satchel in the colours of the palette nearest to its own, colour 0 being see-through
-Graphics::Surface *PointClick::createSatchel() const {
+// The picture that goes with the arrow, colour 0 being see-through
+Graphics::Surface *PointClick::createPicture(Icon icon) const {
+	const char *const *rows = nullptr;
+	int height = 0;
+	switch (icon) {
+	case kIconTalk:
+		rows = kTalkArt;
+		height = ARRAYSIZE(kTalkArt);
+		break;
+	case kIconGet:
+		rows = kHandArt;
+		height = ARRAYSIZE(kHandArt);
+		break;
+	case kIconLook:
+		rows = kEyeArt;
+		height = ARRAYSIZE(kEyeArt);
+		break;
+	case kIconExit:
+		rows = kExitArt;
+		height = ARRAYSIZE(kExitArt);
+		break;
+	case kIconBag:
+		rows = kSatchelArt;
+		height = ARRAYSIZE(kSatchelArt);
+		break;
+	default: {
+		const AnimationCel *cel = _vm->_iconSprite->getCel(kWalkCel);
+		return decompressAnimationCel(cel->getData(), cel->getWidth(), cel->getHeight());
+	}
+	}
+
+	// Our colours become the nearest ones of the room's palette
 	byte palette[256 * 3];
 	g_system->getPaletteManager()->grabPalette(palette, 0, 256);
 	Graphics::PaletteLookup lookup(palette + 3, 255);
-	byte colors[ARRAYSIZE(kSatchelColors)];
-	for (int i = 0; i < ARRAYSIZE(kSatchelColors); i++)
-		colors[i] = lookup.findBestColor(kSatchelColors[i][0], kSatchelColors[i][1], kSatchelColors[i][2]) + 1;
+	byte colors[256] = {};
+	for (int i = 0; i < ARRAYSIZE(kArtColors); i++)
+		colors[(byte)kArtColors[i].letter] = lookup.findBestColor(kArtColors[i].r, kArtColors[i].g, kArtColors[i].b) + 1;
 
 	Graphics::Surface *picture = new Graphics::Surface();
-	picture->create(strlen(kSatchel[0]), ARRAYSIZE(kSatchel), Graphics::PixelFormat::createFormatCLUT8());
+	picture->create(strlen(rows[0]), height, Graphics::PixelFormat::createFormatCLUT8());
 	for (int row = 0; row < picture->h; row++)
-		for (int column = 0; column < picture->w; column++) {
-			const char *letter = strchr(kSatchelLetters, kSatchel[row][column]);
-			*(byte *)picture->getBasePtr(column, row) = letter ? colors[letter - kSatchelLetters] : 0;
-		}
+		for (int column = 0; column < picture->w; column++)
+			*(byte *)picture->getBasePtr(column, row) = colors[(byte)rows[row][column]];
 	return picture;
 }
 
@@ -716,34 +816,7 @@ void PointClick::showCursor(Icon icon) {
 	if (_vm->_currCursorSprite == id)
 		return;
 
-	Graphics::Surface *picture;
-	if (icon == kIconBag) {
-		picture = createSatchel();
-	} else if (icon == kIconWalk || icon == kIconExit) {
-		const AnimationCel *cel = _vm->_iconSprite->getCel(icon == kIconWalk ? kWalkCel : kExitCel);
-		picture = decompressAnimationCel(cel->getData(), cel->getWidth(), cel->getHeight());
-	} else {
-		// Draw the verb as the verb bar does and cut it out; the screen is put back afterwards
-		static const int kIconVerbs[] = { 0, GuiCommandBar::kCBAVerbTalk, GuiCommandBar::kCBAVerbGet,
-			GuiCommandBar::kCBAUseItem, GuiCommandBar::kCBAVerbLook };
-		const int verb = kIconVerbs[icon];
-		byte *saved = new byte[64000];
-		byte *drawn = new byte[64000];
-		_vm->_screen->copyToScreen(saved);
-		_vm->_screen->fillRect(0, 0, 319, 199, 0);
-		_vm->_screen->drawAnimationElement(_vm->_iconSprite, 0, 0, 0);
-		_vm->_screen->drawAnimationElement(_vm->_iconSprite, verb + 1, 0, 0);
-		_vm->_screen->copyToScreen(drawn);
-		_vm->_screen->copyFromScreen(saved);
-
-		picture = new Graphics::Surface();
-		picture->create(kIconWidth, kIconHeight, Graphics::PixelFormat::createFormatCLUT8());
-		for (int row = 0; row < kIconHeight; row++)
-			memcpy(picture->getBasePtr(0, row), drawn + (kIconY + row) * 320 + kIconX + verb * kIconStep, kIconWidth);
-		delete[] saved;
-		delete[] drawn;
-	}
-
+	Graphics::Surface *picture = createPicture(icon);
 	Graphics::Surface *arrow = _vm->_systemMouseCursor->createSurface();
 	const CursorLayout layout = getCursorLayout(side, picture->w, picture->h);
 	const int width = layout.width;
@@ -761,12 +834,10 @@ void PointClick::showCursor(Icon icon) {
 		transparent++;
 
 	Common::Array<byte> cursor(width * layout.height, transparent);
-	// A sprite's colour 0 is see-through; the verb bar's pictures are opaque
-	const bool isSprite = icon == kIconWalk || icon == kIconExit || icon == kIconBag;
 	for (int row = 0; row < picture->h; row++)
 		for (int column = 0; column < picture->w; column++) {
 			const byte color = *(const byte *)picture->getBasePtr(column, row);
-			if (color != 0 || !isSprite)
+			if (color != 0)
 				cursor[(layout.picture.y + row) * width + layout.picture.x + column] = color;
 		}
 	// The arrow goes on top
