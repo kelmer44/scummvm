@@ -113,6 +113,12 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 				// The walker numbers up, right, down and left from 1
 				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight ? 0 : 1, outside ? direction + 1 : 0))
 					continue;
+				// The walker also stops on the pixels between two spots, where the floor's upper line may differ
+				const Common::Point from = toPoint(cell), to = toPoint(next);
+				const Common::Point middle((from.x + to.x) / 2, (from.y + to.y) / 2);
+				const Common::Rect box(middle.x - _deltaX, middle.y - _deltaY, middle.x + _deltaX, middle.y);
+				if (_scene->checkCollisionWithBounds(box, direction + 1))
+					continue;
 				costs[nextState] = nextCost;
 				_parents[nextState] = state;
 				if (nextCost >= queue.size())
