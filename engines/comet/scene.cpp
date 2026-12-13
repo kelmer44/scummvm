@@ -167,6 +167,9 @@ int Scene::findExitAt(int x, int y, int margin) const {
 	for (uint index = 0; index < _exits.size(); index++) {
 		int x1, y1, x2, y2;
 		getExitRect(index, x1, y1, x2, y2);
+		// The mark drawn for a way out at the bottom is two pixels tall
+		if (_exits[index].directionIndex == 3)
+			y1 = MIN(y1, 198);
 		if (x >= x1 - margin && x <= x2 + margin && y >= y1 - margin && y <= y2 + margin)
 			return _exits[index].directionIndex;
 	}
