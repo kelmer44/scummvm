@@ -33,7 +33,10 @@
 #include "comet/screen.h"
 #include "comet/talktext.h"
 #include "comet/walkpath.h"
+#include "common/system.h"
 #include "graphics/cursorman.h"
+#include "graphics/palette.h"
+#include "graphics/paletteman.h"
 
 namespace Comet {
 
@@ -50,6 +53,29 @@ static const int kNoVerb = GuiCommandBar::kCBANone;
 static const int kIconX = 15, kIconY = 11, kIconStep = 45, kIconWidth = 20, kIconHeight = 18;
 // The cursor: the arrow, with the verb below and to the right of it
 static const int kArrowSize = 16, kIconOffset = 10;
+// The largest picture that goes with the arrow
+static const int kMaxPictureWidth = 32, kMaxPictureHeight = 18;
+// A satchel for the inventory, which the game has no picture of. '.' is see-through
+static const char *const kSatchel[] = {
+	"......KKKKKK......",
+	".....KDDDDDDK.....",
+	"....KDK....KDK....",
+	"....KDK....KDK....",
+	"..KKKKKKKKKKKKKK..",
+	".KLLLLLLLLLLLLLLK.",
+	"KLMMMMMMMMMMMMMMMK",
+	"KMMMMMMMMMMMMMMMDK",
+	"KMMMMMMKGGKMMMMMDK",
+	"KDDDDDDKGGKDDDDDDK",
+	"KMMMMMMMKKMMMMMMDK",
+	"KMMMMMMMMMMMMMMMDK",
+	"KMMMMMMMMMMMMMMDDK",
+	".KDDDDDDDDDDDDDDK.",
+	"..KKKKKKKKKKKKKK..",
+};
+// Outline, dark leather, leather, light leather, brass
+static const char kSatchelLetters[] = "KDMLG";
+static const byte kSatchelColors[][3] = { { 36, 16, 8 }, { 112, 52, 16 }, { 172, 88, 28 }, { 228, 148, 72 }, { 244, 212, 40 } };
 // Pictures from the icon sprite that are not on the verb bar: the walking figure of the map and "EXIT"
 static const int kWalkCel = 26, kExitCel = 13;
 // The area around a character from which the scripts let the hero talk to it
@@ -57,7 +83,7 @@ static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _inventoryRequested(false), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
 	reset();
 }
 
@@ -231,6 +257,12 @@ void PointClick::handleClick(int x, int y) {
 		}
 	}
 	_action = target.action;
+
+	if (_action == GuiCommandBar::kCBAInventory) {
+		hero->stopWalking();
+		_inventoryRequested = true;
+		return;
+	}
 
 	if (target.isItem) {
 		_goal = kGoalItem;
@@ -418,6 +450,13 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 		target.icon = kIconTalk;
 		add(target);
 	}
+	// The hero himself holds what he carries. The Lovecraft Museum has no inventory
+	if (_vm->getGameID() != GID_MUSEUM && scene->getCharacterBounds(0).contains(x, y)) {
+		Target target;
+		target.action = GuiCommandBar::kCBAInventory;
+		target.icon = kIconBag;
+		add(target);
+	}
 	addZone(ScriptZone::kTalk, GuiCommandBar::kCBAVerbTalk, kIconTalk);
 	addExit(0);
 	addZone(ScriptZone::kLook, GuiCommandBar::kCBAVerbLook, kIconLook);
@@ -434,7 +473,7 @@ bool PointClick::getUseTarget(int x, int y, Target &target) const {
 	TargetList targets;
 	getTargets(x, y, targets);
 	for (uint i = 0; i < targets.size(); i++) {
-		if (targets[i].exitDirection)
+		if (targets[i].exitDirection || targets[i].action == GuiCommandBar::kCBAInventory)
 			continue;
 		target = targets[i];
 		target.action = GuiCommandBar::kCBAUseItem;
@@ -461,10 +500,18 @@ bool PointClick::isHeroInZone() const {
 	return _vm->isPlayerInZone(_zone.left, _zone.top, _zone.right, _zone.bottom);
 }
 
+// A turn or the end of a walk shows from the next animation update. A room script that turns the hero before
+// that, even the way he already faces, would cancel it and leave him walking on the spot, so the action waits
+bool PointClick::isPoseChanging() const {
+	return _vm->_actors->getActor(0)->_status == 1;
+}
+
 void PointClick::arriveAtCharacter() {
 	const Actor *other = _vm->_actors->getActor(_actorIndex);
 	_clickPos = Common::Point(other->_x, other->_y);
 	faceClick();
+	if (isPoseChanging())
+		return;
 	applyAction();
 	reset();
 }
@@ -483,6 +530,8 @@ int PointClick::findCharacter(int x, int y) const {
 void PointClick::arriveInZone() {
 	if (_action != kNoVerb) {
 		faceClick();
+		if (isPoseChanging())
+			return;
 		applyAction();
 	}
 	reset();
@@ -504,8 +553,13 @@ bool PointClick::walkTo(int x, int y) {
 	_ticks = 0;
 	_stuckTicks = 0;
 	_lastPos = Common::Point(hero->_x, hero->_y);
-	if (!hero->startWalkToXY(x, y))
+	// Asking for a walk that turns out to need none would cancel the change back to the standing pose
+	// that an earlier leg's end has asked for
+	const int status = hero->_status;
+	if (!hero->startWalkToXY(x, y)) {
+		hero->_status = status;
 		return false;
+	}
 	_walkDest = Common::Point(hero->_walkDestX, hero->_walkDestY);
 	return true;
 }
@@ -533,6 +587,8 @@ int PointClick::directionSeeingItem() const {
 void PointClick::actOnItem(int direction) {
 	Actor *hero = _vm->_actors->getActor(0);
 	hero->setDirection(direction);
+	if (isPoseChanging())
+		return;
 	applyAction();
 	_goal = kGoalNone;
 }
@@ -607,15 +663,63 @@ bool PointClick::setHoverCursor() {
 	return true;
 }
 
-// The arrow with a picture below and to the right of it
+// The picture goes below and to the right of the arrow, or to the other side where the screen ends there
+int PointClick::getCursorSide() const {
+	return (_vm->_input->getMouseX() + kIconOffset + kMaxPictureWidth > 320 ? kSideLeft : 0) |
+		(_vm->_input->getMouseY() + kIconOffset + kMaxPictureHeight > 200 ? kSideAbove : 0);
+}
+
+PointClick::CursorLayout PointClick::getCursorLayout(int side, int pictureWidth, int pictureHeight) const {
+	CursorLayout layout;
+	if (side & kSideLeft) {
+		layout.arrow.x = pictureWidth;
+		layout.width = pictureWidth + kArrowSize;
+	} else {
+		layout.picture.x = kIconOffset;
+		layout.width = MAX<int>(kArrowSize, kIconOffset + pictureWidth);
+	}
+	if (side & kSideAbove) {
+		layout.arrow.y = pictureHeight;
+		layout.height = pictureHeight + kArrowSize;
+	} else {
+		layout.picture.y = kIconOffset;
+		layout.height = MAX<int>(kArrowSize, kIconOffset + pictureHeight);
+	}
+	return layout;
+}
+
+// The satchel in the colours of the palette nearest to its own, colour 0 being see-through
+Graphics::Surface *PointClick::createSatchel() const {
+	byte palette[256 * 3];
+	g_system->getPaletteManager()->grabPalette(palette, 0, 256);
+	Graphics::PaletteLookup lookup(palette + 3, 255);
+	byte colors[ARRAYSIZE(kSatchelColors)];
+	for (int i = 0; i < ARRAYSIZE(kSatchelColors); i++)
+		colors[i] = lookup.findBestColor(kSatchelColors[i][0], kSatchelColors[i][1], kSatchelColors[i][2]) + 1;
+
+	Graphics::Surface *picture = new Graphics::Surface();
+	picture->create(strlen(kSatchel[0]), ARRAYSIZE(kSatchel), Graphics::PixelFormat::createFormatCLUT8());
+	for (int row = 0; row < picture->h; row++)
+		for (int column = 0; column < picture->w; column++) {
+			const char *letter = strchr(kSatchelLetters, kSatchel[row][column]);
+			*(byte *)picture->getBasePtr(column, row) = letter ? colors[letter - kSatchelLetters] : 0;
+		}
+	return picture;
+}
+
+// The arrow with a picture beside it
 void PointClick::showCursor(Icon icon) {
 	// Stands in for the sprite data pointer by which the engine knows what the cursor shows
-	static const byte kCursorIds[kIconCount] = {};
-	if (_vm->_currCursorSprite == &kCursorIds[icon])
+	static const byte kCursorIds[kIconCount * kSideCount] = {};
+	const int side = getCursorSide();
+	const byte *id = &kCursorIds[icon * kSideCount + side];
+	if (_vm->_currCursorSprite == id)
 		return;
 
 	Graphics::Surface *picture;
-	if (icon == kIconWalk || icon == kIconExit) {
+	if (icon == kIconBag) {
+		picture = createSatchel();
+	} else if (icon == kIconWalk || icon == kIconExit) {
 		const AnimationCel *cel = _vm->_iconSprite->getCel(icon == kIconWalk ? kWalkCel : kExitCel);
 		picture = decompressAnimationCel(cel->getData(), cel->getWidth(), cel->getHeight());
 	} else {
@@ -641,8 +745,8 @@ void PointClick::showCursor(Icon icon) {
 	}
 
 	Graphics::Surface *arrow = _vm->_systemMouseCursor->createSurface();
-	const int width = MAX<int>(kArrowSize, kIconOffset + picture->w);
-	const int height = MAX<int>(kArrowSize, kIconOffset + picture->h);
+	const CursorLayout layout = getCursorLayout(side, picture->w, picture->h);
+	const int width = layout.width;
 
 	// The transparent colour must be one that neither picture uses
 	bool used[256] = {};
@@ -656,24 +760,24 @@ void PointClick::showCursor(Icon icon) {
 	while (transparent < 255 && used[transparent])
 		transparent++;
 
-	Common::Array<byte> cursor(width * height, transparent);
+	Common::Array<byte> cursor(width * layout.height, transparent);
 	// A sprite's colour 0 is see-through; the verb bar's pictures are opaque
-	const bool isSprite = icon == kIconWalk || icon == kIconExit;
+	const bool isSprite = icon == kIconWalk || icon == kIconExit || icon == kIconBag;
 	for (int row = 0; row < picture->h; row++)
 		for (int column = 0; column < picture->w; column++) {
 			const byte color = *(const byte *)picture->getBasePtr(column, row);
 			if (color != 0 || !isSprite)
-				cursor[(kIconOffset + row) * width + kIconOffset + column] = color;
+				cursor[(layout.picture.y + row) * width + layout.picture.x + column] = color;
 		}
 	// The arrow goes on top
 	for (int row = 0; row < kArrowSize; row++)
 		for (int column = 0; column < kArrowSize; column++) {
 			const byte color = *(const byte *)arrow->getBasePtr(column, row);
 			if (color != 0)
-				cursor[row * width + column] = color;
+				cursor[(layout.arrow.y + row) * width + layout.arrow.x + column] = color;
 		}
-	CursorMan.replaceCursor(&cursor[0], width, height, 0, 0, transparent);
-	_vm->_currCursorSprite = &kCursorIds[icon];
+	CursorMan.replaceCursor(&cursor[0], width, layout.height, layout.arrow.x, layout.arrow.y, transparent);
+	_vm->_currCursorSprite = id;
 
 	picture->free();
 	delete picture;
@@ -682,8 +786,9 @@ void PointClick::showCursor(Icon icon) {
 }
 
 void PointClick::showItemCursor(bool onTarget) {
-	static const byte kCursorIds[Inventory::kItemCount * 2] = {};
-	const byte *id = &kCursorIds[_heldItem * 2 + (onTarget ? 1 : 0)];
+	static const byte kCursorIds[Inventory::kItemCount * (kSideCount + 1)] = {};
+	const int side = getCursorSide();
+	const byte *id = &kCursorIds[_heldItem * (kSideCount + 1) + (onTarget ? side + 1 : 0)];
 	if (_vm->_currCursorSprite == id)
 		return;
 
@@ -714,10 +819,13 @@ void PointClick::showItemCursor(bool onTarget) {
 		return;
 	const Common::Rect bounds(left, top, right, bottom);
 
-	// Alone the picture sits on the mouse; with the arrow it hangs below and to the right
-	const int offset = onTarget ? kIconOffset : 0;
-	const int width = MAX<int>(onTarget ? kArrowSize : 1, offset + bounds.width());
-	const int height = MAX<int>(onTarget ? kArrowSize : 1, offset + bounds.height());
+	// Alone the picture sits on the mouse; with the arrow it goes beside it
+	CursorLayout layout;
+	layout.width = bounds.width();
+	layout.height = bounds.height();
+	if (onTarget)
+		layout = getCursorLayout(side, bounds.width(), bounds.height());
+	const int width = layout.width, height = layout.height;
 	Graphics::Surface *arrow = _vm->_systemMouseCursor->createSurface();
 
 	bool used[256] = {};
@@ -735,15 +843,16 @@ void PointClick::showItemCursor(bool onTarget) {
 	for (int y = bounds.top; y < bounds.bottom; y++)
 		for (int x = bounds.left; x < bounds.right; x++)
 			if (first[y * 320 + x] == second[y * 320 + x])
-				cursor[(offset + y - bounds.top) * width + offset + x - bounds.left] = first[y * 320 + x];
+				cursor[(layout.picture.y + y - bounds.top) * width + layout.picture.x + x - bounds.left] = first[y * 320 + x];
 	if (onTarget)
 		for (int row = 0; row < kArrowSize; row++)
 			for (int column = 0; column < kArrowSize; column++) {
 				const byte color = *(const byte *)arrow->getBasePtr(column, row);
 				if (color != 0)
-					cursor[row * width + column] = color;
+					cursor[(layout.arrow.y + row) * width + layout.arrow.x + column] = color;
 			}
-	CursorMan.replaceCursor(&cursor[0], width, height, onTarget ? 0 : width / 2, onTarget ? 0 : height / 2, transparent);
+	CursorMan.replaceCursor(&cursor[0], width, height, onTarget ? layout.arrow.x : width / 2,
+		onTarget ? layout.arrow.y : height / 2, transparent);
 	_vm->_currCursorSprite = id;
 
 	arrow->free();
