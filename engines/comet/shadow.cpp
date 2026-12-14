@@ -285,6 +285,8 @@ void CometEngine::updateGame() {
 		_scene->drawDebugWalkBoxes();
 	if (debugZones)
 		_scene->drawDebugZones();
+	if (debugHotspots)
+		PointClick::drawDebugHotspots(this);
 
 	_talkText->update();
 
