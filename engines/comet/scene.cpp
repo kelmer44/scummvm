@@ -464,26 +464,6 @@ bool Scene::isZoneCurrent(const ScriptZone &zone) const {
 	return age >= 0 && age <= kKeepTicks && zone.rect.left < zone.rect.right && zone.rect.top <= zone.rect.bottom;
 }
 
-const ScriptZone *Scene::findScriptZoneAt(int x, int y, ScriptZone::Kind kind, bool wholeRoom) const {
-	const ScriptZone *found = nullptr;
-	int foundArea = 0;
-	for (uint i = 0; i < _scriptZones.size(); i++) {
-		const ScriptZone &zone = _scriptZones[i];
-		const Common::Rect &r = zone.rect;
-		// The edges belong to the zone, as in the scripts' own test
-		if (zone.kind != kind || !isZoneCurrent(zone) || x < r.left || x > r.right || y < r.top || y > r.bottom)
-			continue;
-		if (!wholeRoom && r.width() >= 300 && r.height() >= 190)
-			continue;
-		const int area = (r.right - r.left + 1) * (r.bottom - r.top + 1);
-		if (!found || area < foundArea) {
-			found = &zone;
-			foundArea = area;
-		}
-	}
-	return found;
-}
-
 void Scene::drawDebugZones() {
 	// look: white, talk: orange, other: yellow, waiting for the hero: magenta
 	static const byte kColors[] = { 7, 21, 19, 172 };

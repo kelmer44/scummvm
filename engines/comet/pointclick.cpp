@@ -28,6 +28,7 @@
 #include "comet/graphics.h"
 #include "comet/input.h"
 #include "comet/inventory.h"
+#include "comet/pointclick_hotspots.h"
 #include "comet/resource.h"
 #include "comet/scene.h"
 #include "comet/screen.h"
@@ -284,7 +285,7 @@ void PointClick::drawHoverLabel() {
 		return;
 
 	const int mouseX = _vm->_input->getMouseX(), mouseY = _vm->_input->getMouseY();
-	SceneItem *item = findItem(mouseX, mouseY);
+	const SceneItem *item = findItem(mouseX, mouseY);
 	if (!item)
 		return;
 
@@ -439,7 +440,13 @@ bool PointClick::planWalk() {
 	// Should the search not get away from where the hero stands, the game's own walking may
 	if (path.getSpotCount() <= 1) {
 		_legs.clear();
-		_legs.push_back(_clickPos);
+		Common::Point dest = _clickPos;
+		// A traced hotspot is away from its zone, so head for the zone and not for what was clicked
+		if (_goal == kGoalZone) {
+			dest.x = CLIP(dest.x, _zone.left, _zone.right);
+			dest.y = CLIP(dest.y, _zone.top, _zone.bottom);
+		}
+		_legs.push_back(dest);
 	}
 	_nextLeg = 0;
 	if (!walkNextLeg()) {
@@ -483,8 +490,7 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 
 	const Scene *scene = _vm->_scene;
 	auto addZone = [&](ScriptZone::Kind kind, int action, Icon icon) {
-		// A zone covering the whole room is no place to point at, and would leave nowhere to simply walk
-		const ScriptZone *zone = scene->findScriptZoneAt(x, y, kind, false);
+		const ScriptZone *zone = findZone(x, y, kind);
 		if (!zone)
 			return;
 		Target target;
@@ -930,8 +936,98 @@ void PointClick::showItemCursor(bool onTarget) {
 	delete arrow;
 }
 
-SceneItem *PointClick::findItem(int x, int y) const {
-	return _vm->_scene->getSceneItemAt(Common::Rect(x - 2, y - 2, x + 2, y + 2));
+// Whether a point is inside a traced shape, its outline included
+static bool shapeContains(const HotspotShape &shape, int x, int y) {
+	const HotspotPoint *points = kHotspotPoints + shape.firstPoint;
+	bool inside = false;
+	for (int i = 0, j = shape.pointCount - 1; i < shape.pointCount; j = i++) {
+		const HotspotPoint &a = points[i], &b = points[j];
+		const int cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+		if (!cross && x >= MIN(a.x, b.x) && x <= MAX(a.x, b.x) && y >= MIN(a.y, b.y) && y <= MAX(a.y, b.y))
+			return true;
+		// Count the edges to the right of the point
+		if ((a.y > y) != (b.y > y) && (cross > 0) == (b.y > a.y))
+			inside = !inside;
+	}
+	return inside;
+}
+
+// The area of the box around the first of the shapes holding a point, -1 if none does
+static int shapesHit(int firstShape, int shapeCount, int x, int y) {
+	for (int i = firstShape; i < firstShape + shapeCount; i++) {
+		const HotspotShape &shape = kHotspotShapes[i];
+		if (!shapeContains(shape, x, y))
+			continue;
+		const HotspotPoint *points = kHotspotPoints + shape.firstPoint;
+		int left = points->x, right = points->x, top = points->y, bottom = points->y;
+		for (int j = 1; j < shape.pointCount; j++) {
+			left = MIN<int>(left, points[j].x);
+			right = MAX<int>(right, points[j].x);
+			top = MIN<int>(top, points[j].y);
+			bottom = MAX<int>(bottom, points[j].y);
+		}
+		return (right - left + 1) * (bottom - top + 1);
+	}
+	return -1;
+}
+
+// An item or zone with traced shapes is pointed at by those, and by its own rectangle otherwise
+const SceneItem *PointClick::findItem(int x, int y) const {
+	const Common::Array<SceneItem> &items = _vm->_scene->getSceneItems();
+	for (uint i = 0; i < items.size(); i++) {
+		const SceneItem &item = items[i];
+		if (!item.active)
+			continue;
+		const HotspotItem *traced = nullptr;
+		for (uint j = 0; j < ARRAYSIZE(kHotspotItems) && !traced; j++) {
+			const HotspotItem &h = kHotspotItems[j];
+			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
+				h.itemIndex == item.itemIndex && h.x == item.x && h.y == item.y)
+				traced = &h;
+		}
+		const bool hit = traced ? shapesHit(traced->firstShape, traced->shapeCount, x, y) >= 0 :
+			_vm->rectCompare(Common::Rect(x - 2, y - 2, x + 2, y + 2), Common::Rect(item.x - 8, item.y - 8, item.x + 8, item.y + 8));
+		if (hit)
+			return &item;
+	}
+	return nullptr;
+}
+
+const ScriptZone *PointClick::findZone(int x, int y, int kind) const {
+	const Scene *scene = _vm->_scene;
+	const Common::Array<ScriptZone> &zones = scene->getScriptZones();
+	const ScriptZone *found = nullptr;
+	int foundArea = 0;
+	for (uint i = 0; i < zones.size(); i++) {
+		const ScriptZone &zone = zones[i];
+		const Common::Rect &r = zone.rect;
+		if (zone.kind != kind || !scene->isZoneCurrent(zone))
+			continue;
+
+		const HotspotArea *traced = nullptr;
+		for (uint j = 0; j < ARRAYSIZE(kHotspotAreas) && !traced; j++) {
+			const HotspotArea &h = kHotspotAreas[j];
+			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
+				h.kind == kind && h.x1 == r.left && h.y1 == r.top && h.x2 == r.right && h.y2 == r.bottom)
+				traced = &h;
+		}
+
+		int area;
+		if (traced) {
+			area = shapesHit(traced->firstShape, traced->shapeCount, x, y);
+		} else {
+			// The edges belong to the zone, as in the scripts' own test. A zone covering the whole room is no
+			// place to point at, and would leave nowhere to simply walk
+			const bool wholeRoom = r.width() >= 300 && r.height() >= 190;
+			area = wholeRoom || x < r.left || x > r.right || y < r.top || y > r.bottom ? -1 :
+				(r.right - r.left + 1) * (r.bottom - r.top + 1);
+		}
+		if (area >= 0 && (!found || area < foundArea)) {
+			found = &zone;
+			foundArea = area;
+		}
+	}
+	return found;
 }
 
 } // End of namespace Comet

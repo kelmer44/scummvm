@@ -93,9 +93,8 @@ public:
 	void endCharacter(int actorIndex);
 	const Common::Rect &getCharacterBounds(int actorIndex) const { return _characterBounds[actorIndex]; }
 	static const int kMaxCharacters = 16;
-	// The smallest zone of a kind at a point that the scripts tested lately, or null. Zones as large as the
-	// screen can be left out
-	const ScriptZone *findScriptZoneAt(int x, int y, ScriptZone::Kind kind, bool wholeRoom = true) const;
+	const Common::Array<ScriptZone> &getScriptZones() const { return _scriptZones; }
+	const Common::Array<SceneItem> &getSceneItems() const { return _sceneItems; }
 	void drawDebugZones();
 	bool isZoneCurrent(const ScriptZone &zone) const;
 	void loadOriginalTables(const byte *exitRows, int exitCount, const byte *rectRows, int rectCount, const byte *floorTable);
