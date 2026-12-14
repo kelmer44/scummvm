@@ -33,6 +33,7 @@ namespace Comet {
 
 class CometEngine;
 struct SceneItem;
+struct ScriptZone;
 
 // Optional mouse control on top of the original one. The cursor shows what a left click will do at the
 // mouse position: take an item, leave by an exit, or walk into one of the rectangles the room's scripts
@@ -124,7 +125,9 @@ private:
 	void giveUp();
 	int directionSeeingItem() const;
 	void actOnItem(int direction);
-	SceneItem *findItem(int x, int y) const;
+	const SceneItem *findItem(int x, int y) const;
+	// The smallest zone of a kind pointed at, or null
+	const ScriptZone *findZone(int x, int y, int kind) const;
 	bool isHeroInZone() const;
 	void arriveInZone();
 	bool isPoseChanging() const;
