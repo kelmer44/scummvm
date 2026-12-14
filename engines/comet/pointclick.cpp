@@ -971,6 +971,14 @@ static int shapesHit(int firstShape, int shapeCount, int x, int y) {
 	return -1;
 }
 
+static bool isTracedZone(const HotspotArea &traced, int kind, const Common::Rect &r) {
+	return traced.kind == kind && traced.x1 == r.left && traced.y1 == r.top && traced.x2 == r.right && traced.y2 == r.bottom;
+}
+
+static bool isTracedItem(const HotspotItem &traced, const SceneItem &item) {
+	return traced.itemIndex == item.itemIndex && traced.x == item.x && traced.y == item.y;
+}
+
 // An item or zone with traced shapes is pointed at by those, and by its own rectangle otherwise
 const SceneItem *PointClick::findItem(int x, int y) const {
 	const Common::Array<SceneItem> &items = _vm->_scene->getSceneItems();
@@ -982,7 +990,7 @@ const SceneItem *PointClick::findItem(int x, int y) const {
 		for (uint j = 0; j < ARRAYSIZE(kHotspotItems) && !traced; j++) {
 			const HotspotItem &h = kHotspotItems[j];
 			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
-				h.itemIndex == item.itemIndex && h.x == item.x && h.y == item.y)
+				isTracedItem(h, item))
 				traced = &h;
 		}
 		const bool hit = traced ? shapesHit(traced->firstShape, traced->shapeCount, x, y) >= 0 :
@@ -1008,7 +1016,7 @@ const ScriptZone *PointClick::findZone(int x, int y, int kind) const {
 		for (uint j = 0; j < ARRAYSIZE(kHotspotAreas) && !traced; j++) {
 			const HotspotArea &h = kHotspotAreas[j];
 			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
-				h.kind == kind && h.x1 == r.left && h.y1 == r.top && h.x2 == r.right && h.y2 == r.bottom)
+				isTracedZone(h, kind, r))
 				traced = &h;
 		}
 
@@ -1028,6 +1036,87 @@ const ScriptZone *PointClick::findZone(int x, int y, int kind) const {
 		}
 	}
 	return found;
+}
+
+void PointClick::getTracedHotspots(const CometEngine *vm, Common::Array<TracedHotspot> &hotspots) {
+	const Scene *scene = vm->_scene;
+	const Common::Array<ScriptZone> &zones = scene->getScriptZones();
+	for (uint i = 0; i < ARRAYSIZE(kHotspotAreas); i++) {
+		const HotspotArea &h = kHotspotAreas[i];
+		if (!h.shapeCount || h.module != vm->_currentModuleNumber || h.scene != vm->_currentSceneNumber)
+			continue;
+		bool active = false;
+		for (uint j = 0; j < zones.size() && !active; j++)
+			active = isTracedZone(h, zones[j].kind, zones[j].rect) && scene->isZoneCurrent(zones[j]);
+		const TracedHotspot hotspot = { h.kind, -1, Common::Rect(h.x1, h.y1, h.x2, h.y2), active, h.firstShape, h.shapeCount };
+		hotspots.push_back(hotspot);
+	}
+
+	const Common::Array<SceneItem> &items = scene->getSceneItems();
+	for (uint i = 0; i < ARRAYSIZE(kHotspotItems); i++) {
+		const HotspotItem &h = kHotspotItems[i];
+		if (!h.shapeCount || h.module != vm->_currentModuleNumber || h.scene != vm->_currentSceneNumber)
+			continue;
+		bool active = false;
+		for (uint j = 0; j < items.size() && !active; j++)
+			active = items[j].active && isTracedItem(h, items[j]);
+		const TracedHotspot hotspot = { -1, h.itemIndex, Common::Rect(h.x - 8, h.y - 8, h.x + 8, h.y + 8), active,
+			h.firstShape, h.shapeCount };
+		hotspots.push_back(hotspot);
+	}
+}
+
+// A number at a point, moved right past the ones already there
+static void drawHotspotNumber(Screen *screen, int number, int x, int y, Common::Array<Common::Rect> &taken) {
+	const Common::String text = Common::String::format("%d", number);
+	const int width = screen->getTextWidth((const byte *)text.c_str()) + 2;
+	Common::Rect box(width, 9);
+	box.moveTo(CLIP(x, 1, 319 - width), CLIP(y, 1, 190));
+	for (uint i = 0; i < taken.size(); i++) {
+		if (box.intersects(taken[i])) {
+			box.moveTo(taken[i].right, box.top);
+			if (box.right > 319)
+				box.moveTo(1, box.top - 9);
+			i = (uint)-1;
+		}
+	}
+	taken.push_back(box);
+	screen->drawTextOutlined(box.left, box.top, (const byte *)text.c_str(), 7, 0);
+}
+
+void PointClick::drawDebugHotspots(CometEngine *vm) {
+	static const byte kColors[] = { 7, 172, 242, 19, 220, 21 };
+	Screen *screen = vm->_screen;
+	Common::Array<TracedHotspot> hotspots;
+	getTracedHotspots(vm, hotspots);
+	Common::Array<Common::Rect> taken;
+
+	for (uint i = 0; i < hotspots.size(); i++) {
+		const TracedHotspot &hotspot = hotspots[i];
+		if (!hotspot.active)
+			continue;
+		const byte color = kColors[i % ARRAYSIZE(kColors)];
+		const Common::Rect &target = hotspot.target;
+		const int left = CLIP<int>(target.left, 0, 319), right = CLIP<int>(target.right, 0, 319);
+		const int top = CLIP<int>(target.top, 0, 199), bottom = CLIP<int>(target.bottom, 0, 199);
+		screen->frameRect(left, top, right, bottom, color);
+		drawHotspotNumber(screen, i + 1, left + 2, top + 2, taken);
+
+		for (int s = hotspot.firstShape; s < hotspot.firstShape + hotspot.shapeCount; s++) {
+			const HotspotShape &shape = kHotspotShapes[s];
+			const HotspotPoint *points = kHotspotPoints + shape.firstPoint;
+			int sumX = 0, sumY = 0;
+			for (int j = 0, k = shape.pointCount - 1; j < shape.pointCount; k = j++) {
+				screen->drawLine(points[k].x, points[k].y, points[j].x, points[j].y, color);
+				sumX += points[j].x;
+				sumY += points[j].y;
+			}
+			const int x = sumX / shape.pointCount, y = sumY / shape.pointCount;
+			// The line shows which zone a shape away from it belongs to
+			screen->drawLine(x, y, CLIP(x, left, right), CLIP(y, top, bottom), color);
+			drawHotspotNumber(screen, i + 1, x, y - 4, taken);
+		}
+	}
 }
 
 } // End of namespace Comet

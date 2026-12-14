@@ -35,6 +35,18 @@ class CometEngine;
 struct SceneItem;
 struct ScriptZone;
 
+// A traced hotspot of the current room and what it stands for, for the console's view
+struct TracedHotspot {
+	// A ScriptZone::Kind, or -1 for an item
+	int kind;
+	int itemIndex;
+	// The script zone, or the box of the item
+	Common::Rect target;
+	// Whether it can be pointed at now
+	bool active;
+	int firstShape, shapeCount;
+};
+
 // Optional mouse control on top of the original one. The cursor shows what a left click will do at the
 // mouse position: take an item, leave by an exit, or walk into one of the rectangles the room's scripts
 // test the hero against and then look or talk there. Where more than one thing can be done at a point, a
@@ -42,6 +54,10 @@ struct ScriptZone;
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
+	// All traced hotspots of the current room
+	static void getTracedHotspots(const CometEngine *vm, Common::Array<TracedHotspot> &hotspots);
+	// Draws the shapes that can be pointed at now, each joined to and numbered like its zone or item
+	static void drawDebugHotspots(CometEngine *vm);
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
