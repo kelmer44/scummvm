@@ -139,6 +139,9 @@ static const int kStuckTicks = 30;
 static const int kMaxReplans = 3;
 // How long to keep walking into an exit once there
 static const int kMaxExitTicks = 40;
+// A second click this soon and this close to the first is a double click
+static const uint32 kDoubleClickTime = 400;
+static const int kDoubleClickDistance = 8;
 static const int kNoVerb = GuiCommandBar::kCBANone;
 // The cursor: the arrow, with a picture below and to the right of it
 static const int kArrowSize = 16, kIconOffset = 10;
@@ -246,7 +249,7 @@ static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _inventoryRequested(false), _choice(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
 	reloadHotspots();
 	reset();
 }
@@ -401,6 +404,14 @@ void PointClick::handleClick(int x, int y) {
 	if (_goal == kGoalNone && (hero->_walkStatus & 3))
 		return;
 
+	// A second click on the way out being walked to takes the hero straight to it
+	const uint32 now = _vm->_system->getMillis();
+	const bool again = _goal == kGoalExit && now - _lastClickTime <= kDoubleClickTime &&
+		ABS(x - _lastClickPos.x) <= kDoubleClickDistance && ABS(y - _lastClickPos.y) <= kDoubleClickDistance;
+	const int previousExit = _exitDirection;
+	_lastClickTime = now;
+	_lastClickPos = Common::Point(x, y);
+
 	reset();
 	_clickPos = Common::Point(x, y);
 	_moduleNumber = _vm->_currentModuleNumber;
@@ -463,6 +474,21 @@ void PointClick::handleClick(int x, int y) {
 
 	if (!planWalk())
 		reset();
+	else if (again && _goal == kGoalExit && _exitDirection == previousExit)
+		jumpToExit();
+}
+
+// Puts the hero where the walk to the way out would have ended, and the next tick pushes on from there
+void PointClick::jumpToExit() {
+	if (_legs.empty())
+		return;
+	Actor *hero = _vm->_actors->getActor(0);
+	const Common::Point &spot = _legs.back();
+	hero->stopWalking();
+	hero->_x = spot.x;
+	hero->_y = spot.y;
+	_nextLeg = _legs.size();
+	_walkDest = spot;
 }
 
 // How well a spot serves the click, smaller being better, or -1 if not at all
