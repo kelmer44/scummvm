@@ -37,7 +37,7 @@ struct ScriptZone;
 
 // A traced hotspot of the current room and what it stands for, for the console's view
 struct TracedHotspot {
-	// A ScriptZone::Kind, or -1 for an item
+	// A ScriptZone::Kind, -1 for an item, or -2 for an exit
 	int kind;
 	int itemIndex;
 	// The script zone, or the box of the item
@@ -54,6 +54,8 @@ struct TracedHotspot {
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
+	// Reads the traced shapes again from hotspots.txt, if there is one in the game or extra path; returns whether it was read
+	static bool reloadHotspots();
 	// All traced hotspots of the current room
 	static void getTracedHotspots(const CometEngine *vm, Common::Array<TracedHotspot> &hotspots);
 	// Draws the shapes that can be pointed at now, each joined to and numbered like its zone or item
@@ -142,8 +144,9 @@ private:
 	int directionSeeingItem() const;
 	void actOnItem(int direction);
 	const SceneItem *findItem(int x, int y) const;
+	int findExit(int x, int y, int margin) const;
 	// The smallest zone of a kind pointed at, or null
-	const ScriptZone *findZone(int x, int y, int kind) const;
+	const ScriptZone *findZone(int x, int y, int kind, bool tracedOnly = false) const;
 	bool isHeroInZone() const;
 	void arriveInZone();
 	bool isPoseChanging() const;

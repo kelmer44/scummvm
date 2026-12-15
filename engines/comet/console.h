@@ -50,6 +50,7 @@ private:
 	bool Cmd_ToggleDebugRectangles(int argc, const char **argv);
 	bool Cmd_ToggleWalkBoxes(int argc, const char **argv);
 	bool Cmd_ToggleZones(int argc, const char **argv);
+	bool Cmd_ReloadHotspots(int argc, const char **argv);
 	bool Cmd_ToggleHotspots(int argc, const char **argv);
 	bool Cmd_ShowActorNum(int argc, const char **argv);
 	bool Cmd_Module(int argc, const char **argv);
