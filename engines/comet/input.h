@@ -67,6 +67,8 @@ public:
 	int getMouseX() const { return _mouseX; }
 	int getMouseY() const { return _mouseY; }
 	void clearKeyDirection() { _keyDirection = 0; }
+	// Holds a direction down as if its arrow key were, for the point and click option
+	void pressArrow(int bits) { _arrowDirection |= bits; }
 	void clearKeyCode() { _keyCode = Common::KEYCODE_INVALID; }
 	int getMouseCursorDirection() const { return _mouseCursorDirection; }
 	bool isCurrentArrowKeyDirectionBlocked() const { return (_blockedInput & _arrowDirection) != 0; }
