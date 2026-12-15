@@ -58,6 +58,8 @@ static Common::Array<HotspotArea> gAreas;
 static Common::Array<HotspotItem> gItems;
 static Common::Array<HotspotExit> gExits;
 
+static int shapesHit(int firstShape, int shapeCount, int x, int y);
+
 static void useBuiltInHotspots() {
 	gPoints.clear();
 	gShapes.clear();
@@ -698,10 +700,29 @@ bool PointClick::getUseTarget(int x, int y, Target &target) const {
 	const ScriptZone *standZone = findZone(x, y, ScriptZone::kOther, true);
 	if (!standZone)
 		standZone = findZone(x, y, kDoorKind, true);
+	Common::Rect standRect;
 	if (standZone) {
+		standRect = standZone->rect;
+	} else {
+		// A script may look at where the hero stands only once the item is being used, so the zone is not
+		// there to be found yet; the traced shape alone gives it
+		int foundArea = 0;
+		for (uint i = 0; i < gAreas.size(); i++) {
+			const HotspotArea &h = gAreas[i];
+			if (!h.shapeCount || (h.kind != ScriptZone::kOther && h.kind != kDoorKind) || h.module != _vm->_currentModuleNumber ||
+				h.scene != _vm->_currentSceneNumber)
+				continue;
+			const int area = shapesHit(h.firstShape, h.shapeCount, x, y);
+			if (area >= 0 && (standRect.isEmpty() || area < foundArea)) {
+				standRect = Common::Rect(h.x1, h.y1, h.x2, h.y2);
+				foundArea = area;
+			}
+		}
+	}
+	if (!standRect.isEmpty()) {
 		target = Target();
 		target.isZone = true;
-		target.zone = standZone->rect;
+		target.zone = standRect;
 		target.action = GuiCommandBar::kCBAUseItem;
 		target.icon = kIconWalk;
 		return true;
