@@ -43,6 +43,7 @@ CometConsole::CometConsole(CometEngine *vm) : GUI::Debugger(), _vm(vm) {
 	registerCmd("toggleRects", WRAP_METHOD(CometConsole, Cmd_ToggleDebugRectangles));
 	registerCmd("walkBoxes", WRAP_METHOD(CometConsole, Cmd_ToggleWalkBoxes));
 	registerCmd("zones", WRAP_METHOD(CometConsole, Cmd_ToggleZones));
+	registerCmd("reloadHotspots", WRAP_METHOD(CometConsole, Cmd_ReloadHotspots));
 	registerCmd("hotspots", WRAP_METHOD(CometConsole, Cmd_ToggleHotspots));
 	registerCmd("showActorNum", WRAP_METHOD(CometConsole, Cmd_ShowActorNum));
 	registerCmd("module", WRAP_METHOD(CometConsole, Cmd_Module));
@@ -85,6 +86,11 @@ bool CometConsole::Cmd_ToggleZones(int argc, const char **argv) {
 	return true;
 }
 
+bool CometConsole::Cmd_ReloadHotspots(int argc, const char **argv) {
+	debugPrintf(PointClick::reloadHotspots() ? "Traced hotspots read from the file\n" : "No hotspots file, using the built-in ones\n");
+	return true;
+}
+
 bool CometConsole::Cmd_ToggleHotspots(int argc, const char **argv) {
 	debugHotspots = !debugHotspots;
 	debugPrintf("Traced hotspots: %s\n", debugHotspots ? "Enabled" : "Disabled");
@@ -96,8 +102,9 @@ bool CometConsole::Cmd_ToggleHotspots(int argc, const char **argv) {
 	debugPrintf("This room has %d traced hotspots\n", (int)hotspots.size());
 	for (uint i = 0; i < hotspots.size(); i++) {
 		const TracedHotspot &h = hotspots[i];
-		const char *kind = h.kind == ScriptZone::kLook ? "look zone" : h.kind == ScriptZone::kTalk ? "talk zone" : "walk zone";
-		const Common::String name = h.kind < 0 ? Common::String::format("item %d", h.itemIndex) : Common::String(kind);
+		const char *kind = h.kind == 4 ? "door" : h.kind == ScriptZone::kLook ? "look zone" : h.kind == ScriptZone::kTalk ? "talk zone" : "walk zone";
+		const Common::String name = h.kind == -2 ? Common::String::format("exit to %d/%d", h.itemIndex / 100, h.itemIndex % 100) :
+			h.kind < 0 ? Common::String::format("item %d", h.itemIndex) : Common::String(kind);
 		debugPrintf("%3d: %-9s %d,%d-%d,%d, %d shape(s)%s\n", i + 1, name.c_str(), h.target.left, h.target.top,
 			h.target.right, h.target.bottom, h.shapeCount, h.active ? "" : " (not active now)");
 	}

@@ -95,6 +95,8 @@ public:
 	static const int kMaxCharacters = 16;
 	const Common::Array<ScriptZone> &getScriptZones() const { return _scriptZones; }
 	const Common::Array<SceneItem> &getSceneItems() const { return _sceneItems; }
+	uint getExitCount() const { return _exits.size(); }
+	const SceneExitItem &getExit(uint index) const { return _exits[index]; }
 	void drawDebugZones();
 	bool isZoneCurrent(const ScriptZone &zone) const;
 	void loadOriginalTables(const byte *exitRows, int exitCount, const byte *rectRows, int rectCount, const byte *floorTable);
