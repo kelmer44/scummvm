@@ -119,6 +119,9 @@ private:
 	int _heldItem;
 	bool _inventoryRequested;
 	int _exitDirection;
+	// When and where the last click was, to tell a double click
+	uint32 _lastClickTime;
+	Common::Point _lastClickPos;
 	// The legs of the current walk and the next one to start
 	Common::Array<Common::Point> _legs;
 	uint _nextLeg;
@@ -130,6 +133,7 @@ private:
 	int16 _moduleNumber, _sceneNumber;
 
 	void handleClick(int x, int y);
+	void jumpToExit();
 	void getTargets(int x, int y, TargetList &targets) const;
 	// What a click at a point does, going back to the first action on coming to another hotspot
 	Target chooseTarget(int x, int y);
