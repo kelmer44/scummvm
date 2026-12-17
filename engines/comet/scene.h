@@ -66,7 +66,7 @@ public:
 	uint16 checkCollisionWithBounds(const Common::Rect &collisionRect, int direction);
 	uint16 checkCollisionWithExits(const Common::Rect &collisionRect, int direction);
 	uint16 checkCollisionWithBlockingRects(Common::Rect &collisionRect, Common::Rect &obstacleRect);
-	void getExitRect(int index, int &x1, int &y1, int &x2, int &y2);
+	void getExitRect(int index, int &x1, int &y1, int &x2, int &y2) const;
 	void findExitRect(int sceneNumber, int moduleNumber, int direction, int &x1, int &y1, int &x2, int &y2, int &outDirection);
 	void addSceneItem(int itemIndex, int x, int y, int paramType);
 	void removeSceneItem(int itemIndex);
@@ -80,6 +80,9 @@ public:
 	void drawExits();
 	void drawDebugWalkBoxes();
 	void noteScriptZone(ScriptZone::Kind kind, const byte *args);
+
+	// Which of the zones from a room that act on their own a bbox overlaps, as a bit set (up to 32 zones)
+	uint32 getTriggersAt(const Common::Rect &box) const;
 	// The scripts also ask whether the hero talks while near a character
 	void noteTalkActor(int actorIndex);
 	bool isTalkActor(int actorIndex) const;
@@ -87,7 +90,12 @@ public:
 	void clearCharacterBounds();
 	void beginCharacter();
 	void endCharacter(int actorIndex);
+	const Common::Rect &getCharacterBounds(int actorIndex) const { return _characterBounds[actorIndex]; }
 	static const int kMaxCharacters = 16;
+	const Common::Array<ScriptZone> &getScriptZones() const { return _scriptZones; }
+	const Common::Array<SceneItem> &getSceneItems() const { return _sceneItems; }
+	uint getExitCount() const { return _exits.size(); }
+	const SceneExitItem &getExit(uint index) const { return _exits[index]; }
 	void drawDebugZones();
 	bool isZoneCurrent(const ScriptZone &zone) const;
 	void loadOriginalTables(const byte *exitRows, int exitCount, const byte *rectRows, int rectCount, const byte *floorTable);
