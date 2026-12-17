@@ -42,8 +42,6 @@ public:
 	void search(const Common::Point &start, int deltaX, int deltaY, const Common::Point &shift = Common::Point(0, 0), bool squeeze = false);
 	int getSpotCount() const { return _spots.size(); }
 	Common::Point getSpot(int index) const { return toPoint(_spots[index].cell); }
-	// The length of the way there, with a surcharge for each turn
-	int getCost(int index) const { return _spots[index].cost; }
 	// How many zones that act on their own the way to a spot steps into
 	int getTriggerCount(int index) const { return _spots[index].cost / kTriggerCost; }
 	// The ends of the legs to a spot, in walking order
@@ -72,8 +70,8 @@ private:
 
 	Common::Point toPoint(int cell) const;
 	uint32 getTriggers(const Common::Point &pos) const;
-	// Whether the hero fits at a spot with some room to spare
-	// With a walker's direction, the floor and the screen's sides are only checked as walking that way does
+	// Whether the hero fits at a spot with some room to spare. With a walker's direction, the floor and the
+	// screen's sides are only checked as walking that way does
 	bool isFree(const Common::Point &pos, int margin, int walkerDirection = 0) const;
 };
 

@@ -24,15 +24,12 @@
 #include "comet/animationmgr.h"
 #include "comet/comet.h"
 #include "comet/comet_gui.h"
-#include "comet/dialog.h"
 #include "comet/graphics.h"
 #include "comet/input.h"
 #include "comet/inventory.h"
 #include "comet/pointclick_hotspots.h"
-#include "comet/resource.h"
 #include "comet/scene.h"
 #include "comet/screen.h"
-#include "comet/talktext.h"
 #include "comet/walkpath.h"
 #include "common/file.h"
 #include "common/system.h"
@@ -42,9 +39,6 @@
 #include "graphics/paletteman.h"
 
 namespace Comet {
-
-// A traced area of this kind stands for a door: a walk-into or a wait-for-the-hero zone whose script goes on to another scene
-static const int kDoorKind = 4;
 
 static bool isDoorZone(const ScriptZone &zone) {
 	return zone.kind == ScriptZone::kOther || zone.kind == ScriptZone::kTrigger;
@@ -88,10 +82,11 @@ static void useBuiltInHotspots() {
 // Lines of "A module scene kind x1 y1 x2 y2 | x y x y ... | ...", "I module scene item x y | ..." and
 // "E module scene direction toModule toScene x1 x2 | ..."
 bool PointClick::reloadHotspots() {
-	useBuiltInHotspots();
 	Common::File file;
-	if (!file.open("hotspots.txt"))
+	if (!file.open("hotspots.txt")) {
+		useBuiltInHotspots();
 		return false;
+	}
 	hotspotTables().points.clear();
 	hotspotTables().shapes.clear();
 	hotspotTables().areas.clear();
@@ -274,7 +269,7 @@ void PointClick::reset() {
 	_actorIndex = 0;
 	_action = kNoVerb;
 	_exitDirection = 0;
-	_attempt = 0;
+	_exitTicks = 0;
 	_legs.clear();
 	_nextLeg = 0;
 	_replans = 0;
@@ -402,7 +397,7 @@ int PointClick::update() {
 	}
 	case kGoalExit:
 		// Only push on if the walk got there; otherwise the direction would lead somewhere else
-		if (ABS(hero->_x - _walkDest.x) <= 16 && ABS(hero->_y - _walkDest.y) <= 16 && ++_attempt <= kMaxExitTicks) {
+		if (ABS(hero->_x - _walkDest.x) <= 16 && ABS(hero->_y - _walkDest.y) <= 16 && ++_exitTicks <= kMaxExitTicks) {
 			_walkDest = Common::Point(hero->_x, hero->_y);
 			return _exitDirection;
 		}

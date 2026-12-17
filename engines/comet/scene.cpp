@@ -163,19 +163,6 @@ void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) const {
 
 }
 
-int Scene::findExitAt(int x, int y, int margin) const {
-	for (uint index = 0; index < _exits.size(); index++) {
-		int x1, y1, x2, y2;
-		getExitRect(index, x1, y1, x2, y2);
-		// The mark drawn for a way out at the bottom is two pixels tall
-		if (_exits[index].directionIndex == 3)
-			y1 = MIN(y1, 198);
-		if (x >= x1 - margin && x <= x2 + margin && y >= y1 - margin && y <= y2 + margin)
-			return _exits[index].directionIndex;
-	}
-	return 0;
-}
-
 void Scene::findExitRect(int sceneNumber, int moduleNumber, int direction, int &x1, int &y1, int &x2, int &y2, int &outDirection) {
 
 	static const int kInvertedDirections[] = {0, 3, 4, 1, 2};
