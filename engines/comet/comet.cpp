@@ -197,6 +197,7 @@ Common::Error CometEngine::run() {
 
 	// Default values
 	ConfMan.registerDefault("text_speed", 1);
+	ConfMan.registerDefault("point_and_click", false);
 	ConfMan.registerDefault("game_speed", pacingDefaultGameSpeed(isFloppy()));
 	_gameSpeed = CLIP(ConfMan.getInt("game_speed"), 0, 15);
 
