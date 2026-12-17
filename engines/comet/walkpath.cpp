@@ -57,12 +57,14 @@ uint32 WalkPath::getTriggers(const Common::Point &pos) const {
 }
 
 // A shortest path search from the start over every spot; a state is a spot and the direction it was entered in
-void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
+void WalkPath::search(const Common::Point &heroPos, int deltaX, int deltaY, const Common::Point &shift, bool squeeze) {
 	static const int kOffsets[kDirections] = { -kColumns, 1, kColumns, -1 };
 
 	_deltaX = deltaX;
 	_deltaY = deltaY;
-	// The grid runs through the start, so that every leg is exactly along one axis
+	// The grid runs through the start, so that every leg is exactly along one axis. A shifted start is
+	// a pixel from where the hero stands, which the walk to the first leg's end makes up for
+	const Common::Point start(CLIP(heroPos.x + shift.x, 0, 319), CLIP(heroPos.y + shift.y, 0, 199));
 	_origin = Common::Point(start.x % kStep, start.y % kStep);
 	const int startCell = CLIP<int>(start.y / kStep, 0, kRows - 1) * kColumns + CLIP<int>(start.x / kStep, 0, kColumns - 1);
 
@@ -111,7 +113,7 @@ void WalkPath::search(const Common::Point &start, int deltaX, int deltaY) {
 					nextCost += kTriggerCost;
 				const int nextState = next * kDirections + direction;
 				// The walker numbers up, right, down and left from 1
-				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight ? 0 : 1, outside ? direction + 1 : 0))
+				if ((int32)nextCost >= costs[nextState] || !isFree(toPoint(next), tight || squeeze ? 0 : 1, outside ? direction + 1 : 0))
 					continue;
 				// The walker also stops on the pixels between two spots, where the floor's upper line may differ
 				const Common::Point from = toPoint(cell), to = toPoint(next);

@@ -133,6 +133,8 @@ private:
 	int _ticks, _stuckTicks;
 	Common::Point _lastPos;
 	int16 _moduleNumber, _sceneNumber;
+	// An item just used and for how many more ticks to go on using it while a script holds the hero
+	int _repeatItem, _repeatTicks;
 
 	void handleClick(int x, int y);
 	void jumpToExit();

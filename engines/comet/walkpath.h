@@ -36,7 +36,10 @@ class Scene;
 class WalkPath {
 public:
 	WalkPath(Scene *scene, Actors *actors);
-	void search(const Common::Point &start, int deltaX, int deltaY);
+	// The grid runs through the start, moved by the shift. A floor strip a pixel or two wide is only on the
+	// rows or columns of one of the shifts. Squeezing lets the hero go where he fits with no room to spare,
+	// which a strip as narrow as he is needs
+	void search(const Common::Point &start, int deltaX, int deltaY, const Common::Point &shift = Common::Point(0, 0), bool squeeze = false);
 	int getSpotCount() const { return _spots.size(); }
 	Common::Point getSpot(int index) const { return toPoint(_spots[index].cell); }
 	// The length of the way there, with a surcharge for each turn
