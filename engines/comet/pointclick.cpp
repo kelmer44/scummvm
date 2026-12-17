@@ -141,6 +141,9 @@ static const int kStuckTicks = 30;
 static const int kMaxReplans = 3;
 // How long to keep walking into an exit once there
 static const int kMaxExitTicks = 40;
+// How long an item used goes on being used while a script holds the hero, and how long the script has to take him
+static const int kRepeatTicks = 300;
+static const int kRepeatWait = 50;
 // A second click this soon and this close to the first is a double click
 static const uint32 kDoubleClickTime = 400;
 static const int kDoubleClickDistance = 8;
@@ -253,7 +256,7 @@ static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _steerBits(0), _steerTicks(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _cursorShown(false), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _steerBits(0), _steerTicks(0), _moduleNumber(-1), _sceneNumber(-1), _repeatItem(-1), _repeatTicks(0) {
 	reloadHotspots();
 	reset();
 }
@@ -278,6 +281,34 @@ int PointClick::update() {
 	const bool rightClicked = _vm->_input->takeRightClick();
 	Actor *hero = _vm->_actors->getActor(0);
 
+	// Some scenes take the hero over at the spot an item is used at, to climb a rope say, and then want it used again
+	// by him: a keypress could not be sooner than that, so the item goes on being used until the script is done
+	if (_repeatTicks > 0) {
+		const bool held = _vm->_input->getBlockedInput() != 0 || (hero->_status == 2 && !(hero->_walkStatus & 3));
+		if (_vm->_inventory.getStatus(_repeatItem) < 1 || _vm->_currentModuleNumber != _moduleNumber ||
+			_vm->_currentSceneNumber != _sceneNumber || (!held && _repeatTicks < kRepeatTicks - kRepeatWait)) {
+			_repeatTicks = 0;
+		} else {
+			_repeatTicks--;
+			if (held && _vm->isKeyInputEnabled()) {
+				_vm->_inventory.selectItem(_repeatItem);
+				_vm->useCurrentInventoryItem();
+			}
+		}
+	}
+
+	// A script that takes the hero as he steps into the zone the held item was for has seen him arrive: the item is
+	// used for him
+	if (_goal == kGoalZone && _action == GuiCommandBar::kCBAUseItem && _heldItem >= 0 && _vm->_input->getBlockedInput() == 0x0F &&
+		isHeroInZone()) {
+		_repeatItem = _heldItem;
+		_repeatTicks = kRepeatTicks;
+		_vm->_inventory.selectItem(_heldItem);
+		dropItem();
+		reset();
+		return 0;
+	}
+
 	// Scene changes, text, menus and scripted movement end whatever was asked for
 	if (_goal != kGoalNone && (_vm->_currentModuleNumber != _moduleNumber || _vm->_currentSceneNumber != _sceneNumber ||
 		hero->_value6 == 4 || _vm->_input->getBlockedInput() == 0x0F))
@@ -287,6 +318,10 @@ int PointClick::update() {
 		if (_goal != kGoalNone && (hero->_walkStatus & 3))
 			hero->stopWalking();
 		reset();
+		// A script that holds the hero, on a rope say, takes the arrow keys but not the inventory, so the hero
+		// still holds and uses what he carries
+		if (clicked && _vm->isKeyInputEnabled() && _vm->_scene->getCharacterBounds(0).contains(click))
+			handleClick(click.x, click.y);
 		return 0;
 	}
 
@@ -557,25 +592,35 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 bool PointClick::planWalk() {
 	Actor *hero = _vm->_actors->getActor(0);
 	WalkPath path(_vm->_scene, _vm->_actors);
-	path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
 
+	// What serves the click is looked for on the grid through the hero first, then on grids a pixel off it and with
+	// no room to spare, for a strip of floor too narrow for the first. Only a click that needs a particular
+	// spot is worth the extra searches
+	static const Common::Point kShifts[] = { Common::Point(0, 0), Common::Point(0, 1), Common::Point(1, 0), Common::Point(1, 1) };
+	const bool needsSpot = _goal == kGoalZone || _goal == kGoalItem || _goal == kGoalCharacter;
+	const int attempts = needsSpot ? 8 : 1;
 	int best = -1, bestRating = 0;
 	for (int pass = 0; pass < 2 && best < 0; pass++) {
 		if (pass == 1) {
 			// Nowhere serves, so just come as close to the click as possible
 			_goal = kGoalWalk;
 			_action = kNoVerb;
+			path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
 		}
-		for (int i = 0; i < path.getSpotCount(); i++) {
-			int rating = rateSpot(path.getSpot(i));
-			// Doing something at a spot is not worth setting a door or the like off on the way. A plain walk
-			// goes where the click was
-			if (rating >= 0 && _goal != kGoalWalk && _goal != kGoalExit)
-				rating += path.getTriggerCount(i) * 1000;
-			// The spots come nearest first, which settles equal ratings
-			if (rating >= 0 && (best < 0 || rating < bestRating)) {
-				best = i;
-				bestRating = rating;
+		for (int attempt = 0; attempt < (pass == 0 ? attempts : 1) && best < 0; attempt++) {
+			if (pass == 0)
+				path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY, kShifts[attempt % 4], attempt >= 4);
+			for (int i = 0; i < path.getSpotCount(); i++) {
+				int rating = rateSpot(path.getSpot(i));
+				// Doing something at a spot is not worth setting a door or the like off on the way. A plain walk
+				// goes where the click was
+				if (rating >= 0 && _goal != kGoalWalk && _goal != kGoalExit)
+					rating += path.getTriggerCount(i) * 1000;
+				// The spots come nearest first, which settles equal ratings
+				if (rating >= 0 && (best < 0 || rating < bestRating)) {
+					best = i;
+					bestRating = rating;
+				}
 			}
 		}
 	}
@@ -864,6 +909,10 @@ void PointClick::applyAction() {
 		break;
 	case GuiCommandBar::kCBAUseItem:
 		if (_heldItem >= 0) {
+			_repeatItem = _heldItem;
+			_repeatTicks = kRepeatTicks;
+			_moduleNumber = _vm->_currentModuleNumber;
+			_sceneNumber = _vm->_currentSceneNumber;
 			_vm->_inventory.selectItem(_heldItem);
 			dropItem();
 		}
@@ -891,11 +940,13 @@ bool PointClick::isChoosing() const {
 }
 
 bool PointClick::setHoverCursor() {
-	if (_heldItem >= 0 && isChoosing()) {
+	if (_heldItem >= 0 && _vm->isKeyInputEnabled()) {
 		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
+		// With the hero held by a script, only he can be a target
+		const bool held = !isChoosing();
 		Target target;
-		const bool usable = _vm->_scene->getCharacterBounds(0).contains(x, y) || getUseTarget(x, y, target);
-		if (!usable && findExit(x, y, kExitMargin)) {
+		const bool usable = _vm->_scene->getCharacterBounds(0).contains(x, y) || (!held && getUseTarget(x, y, target));
+		if (!usable && !held && findExit(x, y, kExitMargin)) {
 			showCursor(kIconExit);
 		} else {
 			showItemCursor(usable);
