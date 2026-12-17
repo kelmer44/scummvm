@@ -45,9 +45,10 @@ struct SceneItem {
 	void sync(Common::Serializer &s);
 };
 
-// A rectangle a script tests the hero against, kept for the debug view
+// A rectangle a script tests the hero against, kept for the debug view and point and click
 struct ScriptZone {
-	enum Kind { kLook, kTalk, kOther };
+	// kTrigger is a zone a script is waiting for the hero to step into
+	enum Kind { kLook, kTalk, kOther, kTrigger };
 	Kind kind;
 	Common::Rect rect;
 	int lastSeen;
@@ -79,7 +80,16 @@ public:
 	void drawExits();
 	void drawDebugWalkBoxes();
 	void noteScriptZone(ScriptZone::Kind kind, const byte *args);
+	// The scripts also ask whether the hero talks while near a character
+	void noteTalkActor(int actorIndex);
+	bool isTalkActor(int actorIndex) const;
+	// Which part of the screen each character covered when last drawn, empty if none. Called around its drawing
+	void clearCharacterBounds();
+	void beginCharacter();
+	void endCharacter(int actorIndex);
+	static const int kMaxCharacters = 16;
 	void drawDebugZones();
+	bool isZoneCurrent(const ScriptZone &zone) const;
 	void loadOriginalTables(const byte *exitRows, int exitCount, const byte *rectRows, int rectCount, const byte *floorTable);
 	void sync(Common::Serializer &s);
 protected:
@@ -90,6 +100,10 @@ protected:
 	PointArray _bounds;
 	byte _boundsMap[320];
 	Common::Array<ScriptZone> _scriptZones;
+	// When the scripts last tested each actor, -1 for never
+	Common::Array<int> _talkActorSeen;
+	Common::Rect _characterBounds[kMaxCharacters];
+	Common::Array<byte> _screenBefore;
 	void initBoundsMap();
 	byte boundsAt(int x) const { return _boundsMap[CLIP<int>(x, 0, ARRAYSIZE(_boundsMap) - 1)]; }
 	uint16 findSceneItemAt(const Common::Rect &rect);
