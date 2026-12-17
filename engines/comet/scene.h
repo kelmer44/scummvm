@@ -71,8 +71,6 @@ public:
 	void addSceneItem(int itemIndex, int x, int y, int paramType);
 	void removeSceneItem(int itemIndex);
 	SceneItem *getSceneItemAt(const Common::Rect &rect);
-	// The walk direction of the exit at or within the margin of a point, 0 if there is none
-	int findExitAt(int x, int y, int margin) const;
 	int findBoundsRight(int x, int y);
 	int findBoundsLeft(int x, int y);
 	void filterWalkDestXY(int &x, int &y, int deltaX, int deltaY);
@@ -82,9 +80,9 @@ public:
 	void drawExits();
 	void drawDebugWalkBoxes();
 	void noteScriptZone(ScriptZone::Kind kind, const byte *args);
-	// The scripts can also ask whether the hero talks while near a character
 	// Which of the zones that act on their own, up to 32, a box overlaps, as a bit set
 	uint32 getTriggersAt(const Common::Rect &box) const;
+	// The scripts also ask whether the hero talks while near a character
 	void noteTalkActor(int actorIndex);
 	bool isTalkActor(int actorIndex) const;
 	// Which part of the screen each character covered when last drawn, empty if none. Called around its drawing

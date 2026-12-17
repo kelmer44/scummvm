@@ -35,6 +35,10 @@ class CometEngine;
 struct SceneItem;
 struct ScriptZone;
 
+// The kind of a traced area standing for a door: a walk-into or a wait-for-the-hero zone whose script goes on to
+// another scene
+static const int kDoorKind = 4;
+
 // A traced hotspot of the current room and what it stands for, for the console's view
 struct TracedHotspot {
 	// A ScriptZone::Kind, -1 for an item, or -2 for an exit
@@ -129,7 +133,8 @@ private:
 	uint _nextLeg;
 	// How often the walk was planned again because something got in the way
 	int _replans;
-	int _attempt;
+	// How often the hero was pushed on into an exit
+	int _exitTicks;
 	int _ticks, _stuckTicks;
 	Common::Point _lastPos;
 	int16 _moduleNumber, _sceneNumber;

@@ -102,7 +102,7 @@ bool CometConsole::Cmd_ToggleHotspots(int argc, const char **argv) {
 	debugPrintf("This room has %d traced hotspots\n", (int)hotspots.size());
 	for (uint i = 0; i < hotspots.size(); i++) {
 		const TracedHotspot &h = hotspots[i];
-		const char *kind = h.kind == 4 ? "door" : h.kind == ScriptZone::kLook ? "look zone" : h.kind == ScriptZone::kTalk ? "talk zone" : "walk zone";
+		const char *kind = h.kind == kDoorKind ? "door" : h.kind == ScriptZone::kLook ? "look zone" : h.kind == ScriptZone::kTalk ? "talk zone" : "walk zone";
 		const Common::String name = h.kind == -2 ? Common::String::format("exit to %d/%d", h.itemIndex / 100, h.itemIndex % 100) :
 			h.kind < 0 ? Common::String::format("item %d", h.itemIndex) : Common::String(kind);
 		debugPrintf("%3d: %-9s %d,%d-%d,%d, %d shape(s)%s\n", i + 1, name.c_str(), h.target.left, h.target.top,
