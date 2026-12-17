@@ -140,9 +140,9 @@ uint16 Scene::checkCollisionWithBlockingRects(Common::Rect &rect, Common::Rect &
 	return 0;
 }
 
-void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) {
+void Scene::getExitRect(int index, int &x1, int &y1, int &x2, int &y2) const {
 
-	SceneExitItem *exitItem = &_exits[index];
+	const SceneExitItem *exitItem = &_exits[index];
 
 	x1 = exitItem->x1;
 	x2 = exitItem->x2;
@@ -388,6 +388,20 @@ void Scene::noteScriptZone(ScriptZone::Kind kind, const byte *args) {
 // A zone is known only when a script runs the test for it, and scripts do not run every test on every tick.
 // A zone therefore counts for this many ticks after it was last tested
 static const int kKeepTicks = 45;
+
+uint32 Scene::getTriggersAt(const Common::Rect &box) const {
+	uint32 triggers = 0;
+	int count = 0;
+	for (uint i = 0; i < _scriptZones.size() && count < 32; i++) {
+		const ScriptZone &zone = _scriptZones[i];
+		if ((zone.kind != ScriptZone::kTrigger && zone.kind != ScriptZone::kOther) || !isZoneCurrent(zone))
+			continue;
+		if (_vm->rectCompare(zone.rect, box))
+			triggers |= 1U << count;
+		count++;
+	}
+	return triggers;
+}
 
 void Scene::noteTalkActor(int actorIndex) {
 	while ((int)_talkActorSeen.size() <= actorIndex)
