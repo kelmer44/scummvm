@@ -52,30 +52,37 @@ static bool isDoorZone(const ScriptZone &zone) {
 
 // The traced shapes in use: the built-in ones, or those of a hotspots.txt in the game's extra path
 // while they are still being traced
-static Common::Array<HotspotPoint> gPoints;
-static Common::Array<HotspotShape> gShapes;
-static Common::Array<HotspotArea> gAreas;
-static Common::Array<HotspotItem> gItems;
-static Common::Array<HotspotExit> gExits;
+struct HotspotTables {
+	Common::Array<HotspotPoint> points;
+	Common::Array<HotspotShape> shapes;
+	Common::Array<HotspotArea> areas;
+	Common::Array<HotspotItem> items;
+	Common::Array<HotspotExit> exits;
+};
+
+static HotspotTables &hotspotTables() {
+	static HotspotTables tables;
+	return tables;
+}
 
 static int shapesHit(int firstShape, int shapeCount, int x, int y);
 
 static void useBuiltInHotspots() {
-	gPoints.clear();
-	gShapes.clear();
-	gAreas.clear();
-	gItems.clear();
-	gExits.clear();
+	hotspotTables().points.clear();
+	hotspotTables().shapes.clear();
+	hotspotTables().areas.clear();
+	hotspotTables().items.clear();
+	hotspotTables().exits.clear();
 	for (uint i = 0; i < ARRAYSIZE(kHotspotPoints); i++)
-		gPoints.push_back(kHotspotPoints[i]);
+		hotspotTables().points.push_back(kHotspotPoints[i]);
 	for (uint i = 0; i < ARRAYSIZE(kHotspotShapes); i++)
-		gShapes.push_back(kHotspotShapes[i]);
+		hotspotTables().shapes.push_back(kHotspotShapes[i]);
 	for (uint i = 0; i < ARRAYSIZE(kHotspotAreas); i++)
-		gAreas.push_back(kHotspotAreas[i]);
+		hotspotTables().areas.push_back(kHotspotAreas[i]);
 	for (uint i = 0; i < ARRAYSIZE(kHotspotItems); i++)
-		gItems.push_back(kHotspotItems[i]);
+		hotspotTables().items.push_back(kHotspotItems[i]);
 	for (uint i = 0; i < ARRAYSIZE(kHotspotExits); i++)
-		gExits.push_back(kHotspotExits[i]);
+		hotspotTables().exits.push_back(kHotspotExits[i]);
 }
 
 // Lines of "A module scene kind x1 y1 x2 y2 | x y x y ... | ...", "I module scene item x y | ..." and
@@ -85,18 +92,18 @@ bool PointClick::reloadHotspots() {
 	Common::File file;
 	if (!file.open("hotspots.txt"))
 		return false;
-	gPoints.clear();
-	gShapes.clear();
-	gAreas.clear();
-	gItems.clear();
-	gExits.clear();
+	hotspotTables().points.clear();
+	hotspotTables().shapes.clear();
+	hotspotTables().areas.clear();
+	hotspotTables().items.clear();
+	hotspotTables().exits.clear();
 	while (!file.eos()) {
 		const Common::String line = file.readLine();
 		Common::Array<int> head;
 		bool isItem = line.hasPrefix("I "), isArea = line.hasPrefix("A "), isExit = line.hasPrefix("E ");
 		if (!isItem && !isArea && !isExit)
 			continue;
-		const uint firstShape = gShapes.size();
+		const uint firstShape = hotspotTables().shapes.size();
 		Common::StringTokenizer parts(line.substr(2), "|");
 		bool first = true;
 		for (Common::String part = parts.nextToken(); !part.empty(); part = parts.nextToken()) {
@@ -109,25 +116,25 @@ bool PointClick::reloadHotspots() {
 				first = false;
 				continue;
 			}
-			HotspotShape shape = { (uint16)gPoints.size(), (uint16)(values.size() / 2) };
+			HotspotShape shape = { (uint16)hotspotTables().points.size(), (uint16)(values.size() / 2) };
 			for (uint i = 0; i + 1 < values.size(); i += 2) {
 				HotspotPoint point = { (int16)values[i], (int16)values[i + 1] };
-				gPoints.push_back(point);
+				hotspotTables().points.push_back(point);
 			}
-			gShapes.push_back(shape);
+			hotspotTables().shapes.push_back(shape);
 		}
-		const uint16 count = gShapes.size() - firstShape;
+		const uint16 count = hotspotTables().shapes.size() - firstShape;
 		if (isArea && head.size() == 7) {
 			HotspotArea area = { (byte)head[0], (byte)head[1], (byte)head[2], (int16)head[3], (int16)head[4], (int16)head[5],
 				(int16)head[6], (uint16)firstShape, count };
-			gAreas.push_back(area);
+			hotspotTables().areas.push_back(area);
 		} else if (isExit && head.size() == 7) {
 			HotspotExit exit = { (byte)head[0], (byte)head[1], (byte)head[2], (byte)head[3], (byte)head[4], (int16)head[5], (int16)head[6],
 				(uint16)firstShape, count };
-			gExits.push_back(exit);
+			hotspotTables().exits.push_back(exit);
 		} else if (isItem && head.size() == 5) {
 			HotspotItem item = { (byte)head[0], (byte)head[1], (byte)head[2], (int16)head[3], (int16)head[4], (uint16)firstShape, count };
-			gItems.push_back(item);
+			hotspotTables().items.push_back(item);
 		}
 	}
 	return true;
@@ -752,8 +759,8 @@ bool PointClick::getUseTarget(int x, int y, Target &target) const {
 		// A script may look at where the hero stands only once the item is being used, so the zone is not
 		// there to be found yet; the traced shape alone gives it
 		int foundArea = 0;
-		for (uint i = 0; i < gAreas.size(); i++) {
-			const HotspotArea &h = gAreas[i];
+		for (uint i = 0; i < hotspotTables().areas.size(); i++) {
+			const HotspotArea &h = hotspotTables().areas[i];
 			if (!h.shapeCount || (h.kind != ScriptZone::kOther && h.kind != kDoorKind) || h.module != _vm->_currentModuleNumber ||
 				h.scene != _vm->_currentSceneNumber)
 				continue;
@@ -1168,7 +1175,7 @@ void PointClick::showItemCursor(bool onTarget) {
 
 // Whether a point is inside a traced shape, its outline included
 static bool shapeContains(const HotspotShape &shape, int x, int y) {
-	const HotspotPoint *points = gPoints.begin() + shape.firstPoint;
+	const HotspotPoint *points = hotspotTables().points.begin() + shape.firstPoint;
 	bool inside = false;
 	for (int i = 0, j = shape.pointCount - 1; i < shape.pointCount; j = i++) {
 		const HotspotPoint &a = points[i], &b = points[j];
@@ -1185,10 +1192,10 @@ static bool shapeContains(const HotspotShape &shape, int x, int y) {
 // The area of the box around the first of the shapes holding a point, -1 if none does
 static int shapesHit(int firstShape, int shapeCount, int x, int y) {
 	for (int i = firstShape; i < firstShape + shapeCount; i++) {
-		const HotspotShape &shape = gShapes[i];
+		const HotspotShape &shape = hotspotTables().shapes[i];
 		if (!shapeContains(shape, x, y))
 			continue;
-		const HotspotPoint *points = gPoints.begin() + shape.firstPoint;
+		const HotspotPoint *points = hotspotTables().points.begin() + shape.firstPoint;
 		int left = points->x, right = points->x, top = points->y, bottom = points->y;
 		for (int j = 1; j < shape.pointCount; j++) {
 			left = MIN<int>(left, points[j].x);
@@ -1212,8 +1219,8 @@ int PointClick::findExit(int x, int y, int margin) const {
 	for (uint i = 0; i < scene->getExitCount(); i++) {
 		const SceneExitItem &exit = scene->getExit(i);
 		const HotspotExit *traced = nullptr;
-		for (uint j = 0; j < gExits.size() && !traced; j++) {
-			const HotspotExit &h = gExits[j];
+		for (uint j = 0; j < hotspotTables().exits.size() && !traced; j++) {
+			const HotspotExit &h = hotspotTables().exits[j];
 			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
 				h.direction == exit.directionIndex && h.toModule == exit.moduleNumber && h.toScene == exit.sceneNumber &&
 				h.x1 == exit.x1 && h.x2 == exit.x2)
@@ -1246,8 +1253,8 @@ const SceneItem *PointClick::findItem(int x, int y) const {
 		if (!item.active)
 			continue;
 		const HotspotItem *traced = nullptr;
-		for (uint j = 0; j < gItems.size() && !traced; j++) {
-			const HotspotItem &h = gItems[j];
+		for (uint j = 0; j < hotspotTables().items.size() && !traced; j++) {
+			const HotspotItem &h = hotspotTables().items[j];
 			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
 				isTracedItem(h, item))
 				traced = &h;
@@ -1272,15 +1279,15 @@ const ScriptZone *PointClick::findZone(int x, int y, int kind, bool tracedOnly) 
 			continue;
 		// A door is pointed at by its traced shapes only, and no longer as the plain zone
 		bool tracedDoor = false;
-		for (uint j = 0; j < gAreas.size() && !tracedDoor; j++)
-			tracedDoor = gAreas[j].shapeCount && gAreas[j].kind == kDoorKind && gAreas[j].module == _vm->_currentModuleNumber &&
-				gAreas[j].scene == _vm->_currentSceneNumber && isTracedZone(gAreas[j], kDoorKind, r);
+		for (uint j = 0; j < hotspotTables().areas.size() && !tracedDoor; j++)
+			tracedDoor = hotspotTables().areas[j].shapeCount && hotspotTables().areas[j].kind == kDoorKind && hotspotTables().areas[j].module == _vm->_currentModuleNumber &&
+				hotspotTables().areas[j].scene == _vm->_currentSceneNumber && isTracedZone(hotspotTables().areas[j], kDoorKind, r);
 		if (kind == kDoorKind ? !tracedDoor : tracedDoor)
 			continue;
 
 		const HotspotArea *traced = nullptr;
-		for (uint j = 0; j < gAreas.size() && !traced; j++) {
-			const HotspotArea &h = gAreas[j];
+		for (uint j = 0; j < hotspotTables().areas.size() && !traced; j++) {
+			const HotspotArea &h = hotspotTables().areas[j];
 			if (h.shapeCount && h.module == _vm->_currentModuleNumber && h.scene == _vm->_currentSceneNumber &&
 				isTracedZone(h, kind, r))
 				traced = &h;
@@ -1310,8 +1317,8 @@ const ScriptZone *PointClick::findZone(int x, int y, int kind, bool tracedOnly) 
 void PointClick::getTracedHotspots(const CometEngine *vm, Common::Array<TracedHotspot> &hotspots) {
 	const Scene *scene = vm->_scene;
 	const Common::Array<ScriptZone> &zones = scene->getScriptZones();
-	for (uint i = 0; i < gAreas.size(); i++) {
-		const HotspotArea &h = gAreas[i];
+	for (uint i = 0; i < hotspotTables().areas.size(); i++) {
+		const HotspotArea &h = hotspotTables().areas[i];
 		if (!h.shapeCount || h.module != vm->_currentModuleNumber || h.scene != vm->_currentSceneNumber)
 			continue;
 		bool active = false;
@@ -1322,8 +1329,8 @@ void PointClick::getTracedHotspots(const CometEngine *vm, Common::Array<TracedHo
 		hotspots.push_back(hotspot);
 	}
 
-	for (uint i = 0; i < gExits.size(); i++) {
-		const HotspotExit &h = gExits[i];
+	for (uint i = 0; i < hotspotTables().exits.size(); i++) {
+		const HotspotExit &h = hotspotTables().exits[i];
 		if (!h.shapeCount || h.module != vm->_currentModuleNumber || h.scene != vm->_currentSceneNumber)
 			continue;
 		bool active = false;
@@ -1337,8 +1344,8 @@ void PointClick::getTracedHotspots(const CometEngine *vm, Common::Array<TracedHo
 	}
 
 	const Common::Array<SceneItem> &items = scene->getSceneItems();
-	for (uint i = 0; i < gItems.size(); i++) {
-		const HotspotItem &h = gItems[i];
+	for (uint i = 0; i < hotspotTables().items.size(); i++) {
+		const HotspotItem &h = hotspotTables().items[i];
 		if (!h.shapeCount || h.module != vm->_currentModuleNumber || h.scene != vm->_currentSceneNumber)
 			continue;
 		bool active = false;
@@ -1387,8 +1394,8 @@ void PointClick::drawDebugHotspots(CometEngine *vm) {
 		drawHotspotNumber(screen, i + 1, left + 2, top + 2, taken);
 
 		for (int s = hotspot.firstShape; s < hotspot.firstShape + hotspot.shapeCount; s++) {
-			const HotspotShape &shape = gShapes[s];
-			const HotspotPoint *points = gPoints.begin() + shape.firstPoint;
+			const HotspotShape &shape = hotspotTables().shapes[s];
+			const HotspotPoint *points = hotspotTables().points.begin() + shape.firstPoint;
 			int sumX = 0, sumY = 0;
 			for (int j = 0, k = shape.pointCount - 1; j < shape.pointCount; k = j++) {
 				screen->drawLine(points[k].x, points[k].y, points[j].x, points[j].y, color);
