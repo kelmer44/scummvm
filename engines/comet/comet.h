@@ -65,6 +65,7 @@ class AnimationManager;
 class AnimationFrameList;
 class InterpolatedAnimationElement;
 class Input;
+class PointClick;
 class Gui;
 class ResourceManager;
 class ScriptInterpreter;
@@ -172,6 +173,8 @@ public:
 	AnimationManager *_animationMan;
 	ResourceManager *_res;
 	Input *_input;
+	PointClick *_pointClick;
+
 	TalkText *_talkText;
 
 	TextReader *_textReader;
@@ -292,6 +295,10 @@ public:
 	void delayMillis(int ms);
 	int calcDirection(int fromX, int fromY, int toX, int toY);
 
+	int16 getCurrentModule() const { return _currentModuleNumber; }
+	int16 getCurrentScene() const { return _currentSceneNumber; }
+	bool isKeyInputEnabled();
+
 protected:
 	Common::Error run() override;
 	// The letter of a language's text file (T French, E English, S Spanish, D German, I Italian)
@@ -337,7 +344,6 @@ protected:
 	void loadGlobalTextData();
 	void initData();
 
-	bool isKeyInputEnabled();
 	void handleKeyInput();
 	bool isTickDue(uint32 millis);
 	void presentAndSleep(uint32 dueMillis);

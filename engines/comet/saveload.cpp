@@ -33,6 +33,7 @@
 #include "comet/comet_gui.h"
 #include "comet/dialog.h"
 #include "comet/input.h"
+#include "comet/pointandclick/pointclick.h"
 #include "comet/scene.h"
 #include "comet/screen.h"
 #include "comet/script.h"
@@ -188,6 +189,9 @@ Common::Error CometEngine::loadGameStream(Common::SeekableReadStream *stream) {
 
 // Everything needed after loading a loaded state, basically restoring the scene, scripts, background, sprites and palette
 void CometEngine::finishLoadedState() {
+	if (_pointClick)
+		_pointClick->reset();
+
 	// Restore the original game palette if it was modified
 	if (_paletteStatus != 0) {
 		memcpy(_gamePalette, _backupPalette, 768);

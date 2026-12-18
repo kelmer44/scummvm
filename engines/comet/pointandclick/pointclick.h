@@ -1,0 +1,69 @@
+/* ScummVM - Graphic Adventure Engine
+ *
+ * ScummVM is the legal property of its developers, whose names
+ * are too numerous to list here. Please refer to the COPYRIGHT
+ * file distributed with this source distribution.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef COMET_POINTCLICK_H
+#define COMET_POINTCLICK_H
+
+#include "common/array.h"
+#include "common/rect.h"
+
+namespace Comet {
+
+class CometEngine;
+
+// Optional true point and click interface on top of the original one. A left click walks the hero to the spot clicked.
+class PointClick {
+public:
+	PointClick(CometEngine *vm);
+	void reset();
+	// Called once per game tick; returns a walk direction to hold for this tick, or 0
+	int update();
+
+private:
+	enum Goal { kGoalNone, kGoalWalk };
+
+	CometEngine *_vm;
+	Goal _goal;
+	// Where the hero was told to go. Actor can adjust the destination, so this is read back
+	// from the hero. It tells our walk from one a script started, which has another destination
+	Common::Point _walkDest;
+	Common::Point _clickPos;
+	// The legs (the different vertical or horizontal routes) of the current walk and the next one to start
+	Common::Array<Common::Point> _legs;
+	uint _nextLeg;
+	// How often the walk was planned again because something got in the way
+	int _replans;
+	int _ticks, _stuckTicks;
+	Common::Point _lastPos;
+	int16 _moduleNumber, _sceneNumber;
+
+	void handleClick(int x, int y);
+	bool walkTo(int x, int y);
+	bool isStuck();
+	bool planWalk();
+	int rateSpot(const Common::Point &pos) const;
+	bool walkNextLeg();
+	void giveUp();
+};
+
+} // End of namespace Comet
+
+#endif

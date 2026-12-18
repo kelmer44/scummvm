@@ -31,6 +31,7 @@
 #include "comet/input.h"
 #include "comet/music.h"
 #include "comet/pacing.h"
+#include "comet/pointandclick/pointclick.h"
 #include "comet/resource.h"
 #include "comet/scene.h"
 #include "comet/screen.h"
@@ -250,6 +251,8 @@ void CometEngine::updateGame() {
 	if (isDemo() && !newRoom)
 		drawDemoBanner();
 
+	const int clickDirection = _pointClick ? _pointClick->update() : 0;
+
 	if (_verbs.isLookRequested())
 		lookAtItemInSight(true);
 
@@ -264,7 +267,7 @@ void CometEngine::updateGame() {
 	// The newer demo then holds the game until the keys are let go
 	if (isDemo() && !isEarlyDemo() && _input->_scriptKeybFlag)
 		_input->waitForKeys();
-	updateWalkToDirection(_input->getWalkDirection());
+	updateWalkToDirection(clickDirection ? clickDirection : _input->getWalkDirection());
 
 	_script->runAllScripts();
 
