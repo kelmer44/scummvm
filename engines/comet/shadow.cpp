@@ -288,6 +288,9 @@ void CometEngine::updateGame() {
 
 	_talkText->update();
 
+	if (_pointClick)
+		_pointClick->drawHoverLabel();
+
 	if (!isDemo() && _scriptVars[11] < 100 && _scriptVars[10] == 1)
 		drawTextIllsmouth();
 

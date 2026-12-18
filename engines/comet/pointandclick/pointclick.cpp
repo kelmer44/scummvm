@@ -361,6 +361,29 @@ int PointClick::update() {
 	return 0;
 }
 
+void PointClick::drawHoverLabel() {
+	if (!_vm->isKeyInputEnabled() || _vm->_input->getBlockedInput() == 0x0F)
+		return;
+
+	const int mouseX = _vm->_input->getMouseX(), mouseY = _vm->_input->getMouseY();
+	const SceneItem *item = findItem(mouseX, mouseY);
+	if (!item)
+		return;
+
+	// A name is a list of zero terminated lines ending with '*'
+	const byte *name = _vm->_inventoryItemNames->getString(item->itemIndex);
+	int lineCount = 0;
+	for (const byte *line = name; *line != '*' && lineCount < 3; line += strlen((const char *)line) + 1)
+		lineCount++;
+
+	int y = CLIP(mouseY - 6 - lineCount * 8, 1, 198 - lineCount * 8);
+	for (int i = 0; i < lineCount; i++, y += 8, name += strlen((const char *)name) + 1) {
+		const int width = _vm->_screen->getTextWidth(name);
+		const int x = CLIP(mouseX - width / 2, 1, MAX(1, 318 - width));
+		_vm->_screen->drawTextOutlined(x, y, name, 7, 0);
+	}
+}
+
 void PointClick::handleClick(int x, int y) {
 	Actor *parker = _vm->_actors->getActor(0);
 

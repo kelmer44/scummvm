@@ -48,6 +48,8 @@ public:
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
+	// The name of the item under the mouse, drawn above the cursor
+	void drawHoverLabel();
 	// Shows what a click would do as the cursor; false if there is nothing to show
 	bool setHoverCursor();
 	// Inventory item becomes the cursor
