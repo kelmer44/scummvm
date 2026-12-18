@@ -269,7 +269,7 @@ void Input::waitForKeys() {
 		_vm->_system->updateScreen();
 		_vm->delayMillis(20);
 	}
-	// A click that was for a menu must not move the hero afterwards
+	// A click that was for a menu must not move Parker afterwards
 	clearClicks();
 }
 

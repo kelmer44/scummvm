@@ -30,25 +30,25 @@ namespace Comet {
 class Actors;
 class Scene;
 
-// Finds the ways the hero can walk across a room, for the point and click option. The game itself only walks
+// Finds the ways Parker can walk across a room, for the point and click option. The game itself only walks
 // straight at a spot and steps round what it bumps into, which often never gets there.
 //
-// The room's floor is covered with a grid of 2 pixel cells, lined up so that one cell is where the hero
+// The room's floor is covered with a grid of 2 pixel cells, lined up so that one cell is where Parker
 // stands. A search spreads out from that cell, one step up, right, down or left at a time, always continuing
 // from the cheapest place reached so far. What a path costs:
 //  - 1 for each step,
 //  - a few more for each turn, so that paths with few turns win over staircase patterns,
 //  - a lot more for each script zone that acts on its own (e.g. a door or the pits in the maze), so that such a
 //    zone is only crossed when there is no other way.
-// A step is only taken where the hero's box fits; it stays clear of the screen's sides, obstacles and other
+// A step is only taken where Parker's box fits; it stays clear of the screen's sides, obstacles and other
 // characters.
 //
 class Pathfinding {
 public:
 	Pathfinding(Scene *scene, Actors *actors);
-	// Searches from the start on a grid of 2 pixel cells. deltaX and deltaY are the hero's half width and height.
+	// Searches from the start on a grid of 2 pixel cells. deltaX and deltaY are Parker's half width and height.
 	// A strip of floor only a pixel or two wide can fall between the grid lines and be missed.
-	// The hero is normally kept a pixel clear of obstacles on every side.
+	// Parker is normally kept a pixel clear of obstacles on every side.
 	void search(const Common::Point &start, int deltaX, int deltaY, const Common::Point &shift = Common::Point(0, 0), bool squeeze = false);
 	int getSpotCount() const { return _spots.size(); }
 	Common::Point getSpot(int index) const { return toPoint(_spots[index].cell); }
@@ -80,7 +80,7 @@ private:
 
 	Common::Point toPoint(int cell) const;
 	uint32 getTriggers(const Common::Point &pos) const;
-	// Whether the hero fits at a spot with some room to spare. With a walker's direction, the floor and the
+	// Whether Parker fits at a spot with some room to spare. With a walker's direction, the floor and the
 	// screen's sides are only checked as walking that way does
 	bool isFree(const Common::Point &pos, int margin, int walkerDirection = 0) const;
 };

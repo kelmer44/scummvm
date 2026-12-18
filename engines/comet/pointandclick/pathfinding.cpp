@@ -57,14 +57,14 @@ uint32 Pathfinding::getTriggers(const Common::Point &pos) const {
 }
 
 // A shortest path search from the start over every spot; a state is a spot and the direction it was entered in
-void Pathfinding::search(const Common::Point &heroPos, int deltaX, int deltaY, const Common::Point &shift, bool squeeze) {
+void Pathfinding::search(const Common::Point &parkerPos, int deltaX, int deltaY, const Common::Point &shift, bool squeeze) {
 	static const int kOffsets[kDirections] = { -kColumns, 1, kColumns, -1 };
 
 	_deltaX = deltaX;
 	_deltaY = deltaY;
 	// The grid runs through the start, so that every leg is exactly along one axis. A shifted start is
-	// a pixel from where the hero stands, which the walk to the first leg's end makes up for
-	const Common::Point start(CLIP(heroPos.x + shift.x, 0, 319), CLIP(heroPos.y + shift.y, 0, 199));
+	// a pixel from where Parker stands, which the walk to the first leg's end makes up for
+	const Common::Point start(CLIP(parkerPos.x + shift.x, 0, 319), CLIP(parkerPos.y + shift.y, 0, 199));
 	_origin = Common::Point(start.x % kStep, start.y % kStep);
 	const int startCell = CLIP<int>(start.y / kStep, 0, kRows - 1) * kColumns + CLIP<int>(start.x / kStep, 0, kColumns - 1);
 
@@ -94,9 +94,9 @@ void Pathfinding::search(const Common::Point &heroPos, int deltaX, int deltaY, c
 				_spots.push_back(spot);
 			}
 
-			// A hero standing against something may leave it without the room to spare
+			// Parker standing against something may leave it without the room to spare
 			const bool tight = !isFree(toPoint(cell), 1);
-			// Entering a room can leave the hero above the floor's upper line or against the side of the screen,
+			// Entering a room can leave Parker above the floor's upper line or against the side of the screen,
 			// from where the game still lets it walk away
 			const bool outside = tight && !isFree(toPoint(cell), 0);
 			const uint32 triggers = getTriggers(toPoint(cell));

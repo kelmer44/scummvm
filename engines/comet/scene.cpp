@@ -453,7 +453,7 @@ bool Scene::isZoneCurrent(const ScriptZone &zone) const {
 }
 
 void Scene::drawDebugZones() {
-	// look: white, talk: orange, other: yellow, waiting for the hero: magenta
+	// look: white, talk: orange, other: yellow, waiting for Parker: magenta
 	static const byte kColors[] = { 7, 21, 19, 172 };
 	for (uint i = 0; i < _scriptZones.size(); i++) {
 		const ScriptZone &zone = _scriptZones[i];
@@ -464,7 +464,7 @@ void Scene::drawDebugZones() {
 	for (uint i = 0; i < _sceneItems.size(); i++)
 		if (_sceneItems[i].active)
 			_vm->_screen->frameRect(_sceneItems[i].x - 8, _sceneItems[i].y - 8, _sceneItems[i].x + 8, _sceneItems[i].y + 8, 220);
-	// Characters: orange if the scripts let the hero talk to them, else red
+	// Characters: orange if the scripts let Parker talk to them, else red
 	for (int i = 1; i < kMaxCharacters; i++) {
 		const Common::Rect &r = _characterBounds[i];
 		if (!r.isEmpty())

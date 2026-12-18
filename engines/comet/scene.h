@@ -45,9 +45,9 @@ struct SceneItem {
 	void sync(Common::Serializer &s);
 };
 
-// A rectangle a script tests the hero against, kept for the debug view and point and click
+// A rectangle a script tests Parker against, kept for the debug view and point and click
 struct ScriptZone {
-	// kTrigger is a zone a script is waiting for the hero to step into
+	// kTrigger is a zone a script is waiting for Parker to step into
 	enum Kind { kLook, kTalk, kOther, kTrigger };
 	Kind kind;
 	Common::Rect rect;
@@ -83,7 +83,7 @@ public:
 
 	// Which of the zones from a room that act on their own a bbox overlaps, as a bit set (up to 32 zones)
 	uint32 getTriggersAt(const Common::Rect &box) const;
-	// The scripts also ask whether the hero talks while near a character
+	// The scripts also ask whether Parker talks while near a character
 	void noteTalkActor(int actorIndex);
 	bool isTalkActor(int actorIndex) const;
 	// Which part of the screen each character covered when last drawn, empty if none. Called around its drawing
