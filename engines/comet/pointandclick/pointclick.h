@@ -29,7 +29,8 @@ namespace Comet {
 
 class CometEngine;
 
-// Optional true point and click interface on top of the original one. A left click walks the hero to the spot clicked.
+// Optional true point and click interface on top of the original one. A left click walks the hero to the spot
+// clicked, or out through an exit when one is clicked.
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
@@ -38,7 +39,7 @@ public:
 	int update();
 
 private:
-	enum Goal { kGoalNone, kGoalWalk };
+	enum Goal { kGoalNone, kGoalWalk, kGoalExit };
 
 	CometEngine *_vm;
 	Goal _goal;
@@ -46,22 +47,30 @@ private:
 	// from the hero. It tells our walk from one a script started, which has another destination
 	Common::Point _walkDest;
 	Common::Point _clickPos;
+	int _exitDirection;
+	// When and where the last click was, to tell a double click
+	uint32 _lastClickTime;
+	Common::Point _lastClickPos;
 	// The legs (the different vertical or horizontal routes) of the current walk and the next one to start
 	Common::Array<Common::Point> _legs;
 	uint _nextLeg;
 	// How often the walk was planned again because something got in the way
 	int _replans;
+	// How often the hero was pushed on into an exit
+	int _exitTicks;
 	int _ticks, _stuckTicks;
 	Common::Point _lastPos;
 	int16 _moduleNumber, _sceneNumber;
 
 	void handleClick(int x, int y);
+	void jumpToExit();
 	bool walkTo(int x, int y);
 	bool isStuck();
 	bool planWalk();
 	int rateSpot(const Common::Point &pos) const;
 	bool walkNextLeg();
 	void giveUp();
+	int findExit(int x, int y, int margin) const;
 };
 
 } // End of namespace Comet

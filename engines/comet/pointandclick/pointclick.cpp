@@ -24,9 +24,45 @@
 #include "comet/comet.h"
 #include "comet/input.h"
 #include "comet/pointandclick/pathfinding.h"
+#include "comet/pointandclick/pointclick_hotspots.h"
 #include "comet/scene.h"
+#include "common/system.h"
 
 namespace Comet {
+
+// The traced shapes in use
+struct HotspotTables {
+	Common::Array<HotspotPoint> points;
+	Common::Array<HotspotShape> shapes;
+	Common::Array<HotspotArea> areas;
+	Common::Array<HotspotItem> items;
+	Common::Array<HotspotExit> exits;
+};
+
+static HotspotTables &hotspotTables() {
+	static HotspotTables tables;
+	return tables;
+}
+
+static int shapesHit(int firstShape, int shapeCount, int x, int y);
+
+static void useBuiltInHotspots() {
+	hotspotTables().points.clear();
+	hotspotTables().shapes.clear();
+	hotspotTables().areas.clear();
+	hotspotTables().items.clear();
+	hotspotTables().exits.clear();
+	for (uint i = 0; i < ARRAYSIZE(kHotspotPoints); i++)
+		hotspotTables().points.push_back(kHotspotPoints[i]);
+	for (uint i = 0; i < ARRAYSIZE(kHotspotShapes); i++)
+		hotspotTables().shapes.push_back(kHotspotShapes[i]);
+	for (uint i = 0; i < ARRAYSIZE(kHotspotAreas); i++)
+		hotspotTables().areas.push_back(kHotspotAreas[i]);
+	for (uint i = 0; i < ARRAYSIZE(kHotspotItems); i++)
+		hotspotTables().items.push_back(kHotspotItems[i]);
+	for (uint i = 0; i < ARRAYSIZE(kHotspotExits); i++)
+		hotspotTables().exits.push_back(kHotspotExits[i]);
+}
 
 // Gives up on a walk that keeps bouncing off an obstacle
 static const int kMaxWalkTicks = 200;
@@ -34,13 +70,23 @@ static const int kMaxWalkTicks = 200;
 static const int kStuckTicks = 30;
 // How often one click's walk may be planned again before giving up
 static const int kMaxReplans = 3;
+// How long to keep walking into an exit once there
+static const int kMaxExitTicks = 40;
+// A second click this soon and this close to the first is a double click
+static const uint32 kDoubleClickTime = 400;
+static const int kDoubleClickDistance = 8;
+// How close to an exit a click still counts, where nothing else is there
+static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
+	useBuiltInHotspots();
 	reset();
 }
 
 void PointClick::reset() {
 	_goal = kGoalNone;
+	_exitDirection = 0;
+	_exitTicks = 0;
 	_legs.clear();
 	_nextLeg = 0;
 	_replans = 0;
@@ -103,6 +149,13 @@ int PointClick::update() {
 		return 0;
 
 	// The walk has ended
+	if (_goal == kGoalExit) {
+		// Only push on if the walk got there; otherwise the direction would lead somewhere else
+		if (ABS(hero->_x - _walkDest.x) <= 16 && ABS(hero->_y - _walkDest.y) <= 16 && ++_exitTicks <= kMaxExitTicks) {
+			_walkDest = Common::Point(hero->_x, hero->_y);
+			return _exitDirection;
+		}
+	}
 	reset();
 	return 0;
 }
@@ -114,13 +167,42 @@ void PointClick::handleClick(int x, int y) {
 	if (_goal == kGoalNone && (hero->_walkStatus & 3))
 		return;
 
+	// A second click on the way out being walked to takes the hero straight to it
+	const uint32 now = _vm->_system->getMillis();
+	const bool again = _goal == kGoalExit && now - _lastClickTime <= kDoubleClickTime &&
+		ABS(x - _lastClickPos.x) <= kDoubleClickDistance && ABS(y - _lastClickPos.y) <= kDoubleClickDistance;
+	const int previousExit = _exitDirection;
+	_lastClickTime = now;
+	_lastClickPos = Common::Point(x, y);
+
 	reset();
 	_clickPos = Common::Point(x, y);
 	_moduleNumber = _vm->getCurrentModule();
 	_sceneNumber = _vm->getCurrentScene();
-	_goal = kGoalWalk;
+
+	// An exit is pointed at by its own marker, and by the margin around it where nothing nearer is
+	_exitDirection = findExit(x, y, 0);
+	if (!_exitDirection)
+		_exitDirection = findExit(x, y, kExitMargin);
+	_goal = _exitDirection ? kGoalExit : kGoalWalk;
+
 	if (!planWalk())
 		reset();
+	else if (again && _goal == kGoalExit && _exitDirection == previousExit)
+		jumpToExit();
+}
+
+// Puts the hero where the walk to the way out would have ended, and the next tick pushes on from there
+void PointClick::jumpToExit() {
+	if (_legs.empty())
+		return;
+	Actor *hero = _vm->_actors->getActor(0);
+	const Common::Point &spot = _legs.back();
+	hero->stopWalking();
+	hero->_x = spot.x;
+	hero->_y = spot.y;
+	_nextLeg = _legs.size();
+	_walkDest = spot;
 }
 
 // How well a spot serves the click, smaller being better
@@ -200,6 +282,70 @@ bool PointClick::walkTo(int x, int y) {
 	}
 	_walkDest = Common::Point(hero->_walkDestX, hero->_walkDestY);
 	return true;
+}
+
+// Whether a point is inside a traced shape, its outline included
+static bool shapeContains(const HotspotShape &shape, int x, int y) {
+	const HotspotPoint *points = hotspotTables().points.begin() + shape.firstPoint;
+	bool inside = false;
+	for (int i = 0, j = shape.pointCount - 1; i < shape.pointCount; j = i++) {
+		const HotspotPoint &a = points[i], &b = points[j];
+		const int cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+		if (!cross && x >= MIN(a.x, b.x) && x <= MAX(a.x, b.x) && y >= MIN(a.y, b.y) && y <= MAX(a.y, b.y))
+			return true;
+		// Count the edges to the right of the point
+		if ((a.y > y) != (b.y > y) && (cross > 0) == (b.y > a.y))
+			inside = !inside;
+	}
+	return inside;
+}
+
+// The area of the box around the first of the shapes holding a point, -1 if none does
+static int shapesHit(int firstShape, int shapeCount, int x, int y) {
+	for (int i = firstShape; i < firstShape + shapeCount; i++) {
+		const HotspotShape &shape = hotspotTables().shapes[i];
+		if (!shapeContains(shape, x, y))
+			continue;
+		const HotspotPoint *points = hotspotTables().points.begin() + shape.firstPoint;
+		int left = points->x, right = points->x, top = points->y, bottom = points->y;
+		for (int j = 1; j < shape.pointCount; j++) {
+			left = MIN<int>(left, points[j].x);
+			right = MAX<int>(right, points[j].x);
+			top = MIN<int>(top, points[j].y);
+			bottom = MAX<int>(bottom, points[j].y);
+		}
+		return (right - left + 1) * (bottom - top + 1);
+	}
+	return -1;
+}
+
+// The direction of the way out at a point. An exit with traced shapes is pointed at by those, and by its own
+// marker and the margin around it otherwise
+int PointClick::findExit(int x, int y, int margin) const {
+	const Scene *scene = _vm->_scene;
+	for (uint i = 0; i < scene->getExitCount(); i++) {
+		const SceneExitItem &exit = scene->getExit(i);
+		const HotspotExit *traced = nullptr;
+		for (uint j = 0; j < hotspotTables().exits.size() && !traced; j++) {
+			const HotspotExit &h = hotspotTables().exits[j];
+			if (h.shapeCount && h.module == _vm->getCurrentModule() && h.scene == _vm->getCurrentScene() &&
+				h.direction == exit.directionIndex && h.toModule == exit.moduleNumber && h.toScene == exit.sceneNumber &&
+				h.x1 == exit.x1 && h.x2 == exit.x2)
+				traced = &h;
+		}
+		if (traced) {
+			if (shapesHit(traced->firstShape, traced->shapeCount, x, y) >= 0)
+				return exit.directionIndex;
+			continue;
+		}
+		int x1, y1, x2, y2;
+		scene->getExitRect(i, x1, y1, x2, y2);
+		if (exit.directionIndex == 3)
+			y1 = MIN(y1, 198);
+		if (x >= x1 - margin && x <= x2 + margin && y >= y1 - margin && y <= y2 + margin)
+			return exit.directionIndex;
+	}
+	return 0;
 }
 
 } // End of namespace Comet
