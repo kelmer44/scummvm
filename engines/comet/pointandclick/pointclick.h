@@ -31,11 +31,11 @@ class CometEngine;
 struct SceneItem;
 struct ScriptZone;
 
-// The kind of a traced area standing for a door: a walk-into or a wait-for-the-hero zone whose script goes on to
+// The kind of a traced area standing for a door: a walk-into or a wait-for-Parker zone whose script goes on to
 // another scene
 static const int kDoorKind = 4;
 
-// Optional true point and click interface on top of the original one. A left click walks the hero to the spot
+// Optional true point and click interface on top of the original one. A left click walks Parker to the spot
 // clicked, or does the action there, if any. Where more than one thing can be done at a point, a right click
 // goes through them; elsewhere it does nothing.
 class PointClick {
@@ -44,16 +44,20 @@ public:
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
-	// Whether the hero is free to be told what to do, so that the right button picks among actions
+	// Inventory item becomes the cursor
+	void holdItem(int itemIndex) { _heldItem = itemIndex; }
+	void dropItem() { _heldItem = -1; }
+	// A click on Parker asks for the inventory, which the main loop opens
+	bool takeInventoryRequest() { const bool asked = _inventoryRequested; _inventoryRequested = false; return asked; }
+	bool isHoldingItem() const { return _heldItem >= 0; }
+	// Whether Parker is free to be told what to do, so that the right button picks among actions
 	bool isChoosing() const;
 
 private:
 	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
-	enum Icon { kIconNone, kIconTalk, kIconGet, kIconLook, kIconWalk, kIconExit };
+	enum Icon { kIconNone, kIconTalk, kIconGet, kIconLook, kIconWalk, kIconExit, kIconBag, kIconCount };
 
-	// One thing a click at a point can do
 	struct Target {
-		// The item, its place and whether there is one
 		bool isItem = false;
 		int itemIndex = -1;
 		Common::Point itemPos;
@@ -74,8 +78,8 @@ private:
 
 	CometEngine *_vm;
 	Goal _goal;
-	// Where the hero was told to go. Actor can adjust the destination, so this is read back
-	// from the hero. It tells our walk from one a script started, which has another destination
+	// Where Parker was told to go. Actor can adjust the destination, so this is read back
+	// from Parker. It tells our walk from one a script started, which has another destination
 	Common::Point _walkDest;
 	Common::Point _itemPos;
 	int _itemIndex;
@@ -87,6 +91,8 @@ private:
 	// The hotspot last pointed at and which of its actions is chosen
 	TargetList _hotspot;
 	uint _choice;
+	int _heldItem;
+	bool _inventoryRequested;
 	int _exitDirection;
 	// When and where the last click was, to tell a double click
 	uint32 _lastClickTime;
@@ -96,11 +102,14 @@ private:
 	uint _nextLeg;
 	// How often the walk was planned again because something got in the way
 	int _replans;
-	// How often the hero was pushed on into an exit
+	// How often Parker was pushed on into an exit
 	int _exitTicks;
 	int _ticks, _stuckTicks;
 	Common::Point _lastPos;
 	int16 _moduleNumber, _sceneNumber;
+	// The item just used, and how many ticks are left to keep using it. Some scenes take Parker over after the
+	// first use and expect the item to be used again
+	int _repeatItem, _repeatTicks;
 
 	void handleClick(int x, int y);
 	void jumpToExit();
@@ -121,11 +130,13 @@ private:
 	int findExit(int x, int y, int margin) const;
 	// The smallest zone of a kind pointed at, or null
 	const ScriptZone *findZone(int x, int y, int kind, bool tracedOnly = false) const;
-	bool isHeroInZone() const;
+	bool isParkerInZone() const;
 	void arriveInZone();
 	bool isPoseChanging() const;
 	int findCharacter(int x, int y) const;
 	void arriveAtCharacter();
+	// What the held item would be used on at a point; false if nothing is there
+	bool getUseTarget(int x, int y, Target &target) const;
 };
 
 } // End of namespace Comet

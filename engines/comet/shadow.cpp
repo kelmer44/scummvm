@@ -429,7 +429,9 @@ void CometEngine::drawSpriteQueue() {
 		if (_spriteDrawQueue[i].index < 16) {
 			// Point and click and the zones view need to know where the characters are on the screen
 			const int index = _spriteDrawQueue[i].index;
-			const bool measure = index != 0 && (debugZones || (_pointClick && _scene->isTalkActor(index)));
+			// Parker himself can always be clicked
+			const bool measure = index == 0 ? _pointClick != nullptr :
+				debugZones || (_pointClick && _scene->isTalkActor(index));
 			if (measure)
 				_scene->beginCharacter();
 			drawActor(index);
@@ -663,6 +665,14 @@ void CometEngine::handleKeyInput() {
 	// no map on the demo
 	if (isDemo() && keyCode == Common::KEYCODE_m)
 		return;
+
+	if (_pointClick && _pointClick->takeInventoryRequest()) {
+		// The button that asked for it must not act in the inventory too
+		_input->waitForKeys();
+		_gui->run(kGuiInventory);
+		_input->waitForKeys();
+		return;
+	}
 
 	switch (keyCode) {
 	case Common::KEYCODE_t:

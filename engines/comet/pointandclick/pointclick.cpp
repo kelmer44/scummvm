@@ -24,6 +24,7 @@
 #include "comet/comet.h"
 #include "comet/comet_gui.h"
 #include "comet/input.h"
+#include "comet/inventory.h"
 #include "comet/pointandclick/pathfinding.h"
 #include "comet/pointandclick/pointclick_hotspots.h"
 #include "comet/scene.h"
@@ -35,7 +36,6 @@ static bool isDoorZone(const ScriptZone &zone) {
 	return zone.kind == ScriptZone::kOther || zone.kind == ScriptZone::kTrigger;
 }
 
-// The traced shapes in use
 struct HotspotTables {
 	Common::Array<HotspotPoint> points;
 	Common::Array<HotspotShape> shapes;
@@ -77,16 +77,19 @@ static const int kStuckTicks = 30;
 static const int kMaxReplans = 3;
 // How long to keep walking into an exit once there
 static const int kMaxExitTicks = 40;
+// How long an item used goes on being used while a script holds Parker, and how long the script has to take him
+static const int kRepeatTicks = 300;
+static const int kRepeatWait = 50;
 // A second click this soon and this close to the first is a double click
 static const uint32 kDoubleClickTime = 400;
 static const int kDoubleClickDistance = 8;
 static const int kNoVerb = GuiCommandBar::kCBANone;
-// The area around a character from which the scripts let the hero talk to it
+// The area around a character from which the scripts let Parker talk to it
 static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _choice(0), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1), _repeatItem(-1), _repeatTicks(0) {
 	useBuiltInHotspots();
 	reset();
 }
@@ -109,21 +112,58 @@ int PointClick::update() {
 	Common::Point click;
 	const bool clicked = _vm->_input->takeClick(click);
 	const bool rightClicked = _vm->_input->takeRightClick();
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 
-	// Scene changes, text, menus and scripted movement end whatever was asked for
-	if (_goal != kGoalNone && (_vm->getCurrentModule() != _moduleNumber || _vm->getCurrentScene() != _sceneNumber ||
-		hero->_value6 == 4 || _vm->_input->getBlockedInput() == 0x0F))
-		reset();
+	// Some scenes take Parker over at the spot an item is used at, to climb a rope say, and then want it used again
+	// by him: a keypress could not be sooner than that, so the item goes on being used until the script is done
+	if (_repeatTicks > 0) {
+		const bool held = _vm->_input->getBlockedInput() != 0 || (parker->_status == 2 && !(parker->_walkStatus & 3));
+		if (_vm->_inventory.getStatus(_repeatItem) < 1 || _vm->getCurrentModule() != _moduleNumber ||
+			_vm->getCurrentScene() != _sceneNumber || (!held && _repeatTicks < kRepeatTicks - kRepeatWait)) {
+			_repeatTicks = 0;
+		} else {
+			_repeatTicks--;
+			if (held && _vm->isKeyInputEnabled()) {
+				_vm->_inventory.selectItem(_repeatItem);
+				_vm->useCurrentInventoryItem();
+			}
+		}
+	}
 
-	if (!_vm->isKeyInputEnabled() || _vm->_input->getBlockedInput() == 0x0F) {
-		if (_goal != kGoalNone && (hero->_walkStatus & 3))
-			hero->stopWalking();
+	// A script that takes Parker as he steps into the zone the held item was for has seen him arrive: the item is
+	// used for him
+	if (_goal == kGoalZone && _action == GuiCommandBar::kCBAUseItem && _heldItem >= 0 && _vm->_input->getBlockedInput() == 0x0F &&
+		isParkerInZone()) {
+		_repeatItem = _heldItem;
+		_repeatTicks = kRepeatTicks;
+		_vm->_inventory.selectItem(_heldItem);
+		dropItem();
 		reset();
 		return 0;
 	}
 
-	if (rightClicked) {
+	// Scene changes, text, menus and scripted movement end whatever was asked for
+	if (_goal != kGoalNone && (_vm->getCurrentModule() != _moduleNumber || _vm->getCurrentScene() != _sceneNumber ||
+		parker->_value6 == 4 || _vm->_input->getBlockedInput() == 0x0F))
+		reset();
+
+	if (!_vm->isKeyInputEnabled() || _vm->_input->getBlockedInput() == 0x0F) {
+		if (_goal != kGoalNone && (parker->_walkStatus & 3))
+			parker->stopWalking();
+		reset();
+		// A script that holds Parker, on a rope say, takes the arrow keys but not the inventory, so Parker
+		// still holds and uses what he carries
+		if (clicked && _vm->isKeyInputEnabled() && _vm->_scene->getCharacterBounds(0).contains(click))
+			handleClick(click.x, click.y);
+		return 0;
+	}
+
+	if (_heldItem >= 0 && _vm->_inventory.getStatus(_heldItem) < 1)
+		dropItem();
+
+	if (rightClicked && _heldItem >= 0) {
+		dropItem();
+	} else if (rightClicked) {
 		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
 		chooseTarget(x, y);
 		if (_hotspot.size() > 1)
@@ -136,28 +176,27 @@ int PointClick::update() {
 	if (_goal == kGoalNone)
 		return 0;
 
-	// The arrow keys take over
 	if (_vm->_input->getKeyDirection() != 0) {
-		hero->stopWalking();
+		parker->stopWalking();
 		reset();
 		return 0;
 	}
 
-	if (hero->_walkStatus & 3) { // Parker is still walking
-		const bool detour = (hero->_walkStatus & 4) != 0;
-		const Common::Point dest(detour ? hero->_savedWalkDestX : hero->_walkDestX, detour ? hero->_savedWalkDestY : hero->_walkDestY);
+	if (parker->_walkStatus & 3) { // Parker is still walking
+		const bool detour = (parker->_walkStatus & 4) != 0;
+		const Common::Point dest(detour ? parker->_savedWalkDestX : parker->_walkDestX, detour ? parker->_savedWalkDestY : parker->_walkDestY);
 		if (dest != _walkDest) {
-			// A differnt dest means a script is walking the hero now
+			// A differnt dest means a script is walking Parker now
 			reset();
 			return 0;
 		}
 		// Scripts may block single directions; the walk must not go where the keys could not
 		static const int kDirectionBits[5] = { 0, 1, 8, 2, 4 };
-		if ((_vm->_input->getBlockedInput() & kDirectionBits[hero->_direction]) || ++_ticks > kMaxWalkTicks || isStuck()) {
+		if ((_vm->_input->getBlockedInput() & kDirectionBits[parker->_direction]) || ++_ticks > kMaxWalkTicks || isStuck()) {
 			giveUp();
 		} else if (detour) {
 			// Something is in the way, a character who moved for instance
-			hero->stopWalking();
+			parker->stopWalking();
 			if (++_replans > kMaxReplans || !planWalk())
 				giveUp();
 		}
@@ -179,8 +218,8 @@ int PointClick::update() {
 	}
 	case kGoalExit:
 		// Only push on if the walk got there; otherwise the direction would lead somewhere else
-		if (ABS(hero->_x - _walkDest.x) <= 16 && ABS(hero->_y - _walkDest.y) <= 16 && ++_exitTicks <= kMaxExitTicks) {
-			_walkDest = Common::Point(hero->_x, hero->_y);
+		if (ABS(parker->_x - _walkDest.x) <= 16 && ABS(parker->_y - _walkDest.y) <= 16 && ++_exitTicks <= kMaxExitTicks) {
+			_walkDest = Common::Point(parker->_x, parker->_y);
 			return _exitDirection;
 		}
 		reset();
@@ -206,13 +245,13 @@ int PointClick::update() {
 }
 
 void PointClick::handleClick(int x, int y) {
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 
 	// A walk a script started is left alone
-	if (_goal == kGoalNone && (hero->_walkStatus & 3))
+	if (_goal == kGoalNone && (parker->_walkStatus & 3))
 		return;
 
-	// A second click on the way out being walked to takes the hero straight to it
+	// A second click on the way out being walked to takes Parker straight to it
 	const uint32 now = _vm->_system->getMillis();
 	const bool again = _goal == kGoalExit && now - _lastClickTime <= kDoubleClickTime &&
 		ABS(x - _lastClickPos.x) <= kDoubleClickDistance && ABS(y - _lastClickPos.y) <= kDoubleClickDistance;
@@ -226,7 +265,25 @@ void PointClick::handleClick(int x, int y) {
 	_sceneNumber = _vm->getCurrentScene();
 
 	Target target = chooseTarget(x, y);
+	if (_heldItem >= 0) {
+		if (_vm->_scene->getCharacterBounds(0).contains(x, y)) {
+			parker->stopWalking();
+			_action = GuiCommandBar::kCBAUseItem;
+			applyAction();
+			return;
+		}
+		if (!getUseTarget(x, y, target)) {
+			// A way out or plain floor: go there, the item stays in hand
+			target.action = kNoVerb;
+		}
+	}
 	_action = target.action;
+
+	if (_action == GuiCommandBar::kCBAInventory) {
+		parker->stopWalking();
+		_inventoryRequested = true;
+		return;
+	}
 
 	if (target.isItem) {
 		_goal = kGoalItem;
@@ -234,8 +291,7 @@ void PointClick::handleClick(int x, int y) {
 		_itemPos = target.itemPos;
 		const int direction = directionSeeingItem();
 		if (direction) {
-			// Already within sight of it
-			hero->stopWalking();
+			parker->stopWalking();
 			actOnItem(direction);
 			return;
 		}
@@ -243,7 +299,7 @@ void PointClick::handleClick(int x, int y) {
 		_goal = kGoalCharacter;
 		_actorIndex = target.actorIndex;
 		if (_vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange)) {
-			hero->stopWalking();
+			parker->stopWalking();
 			arriveAtCharacter();
 			return;
 		}
@@ -251,8 +307,8 @@ void PointClick::handleClick(int x, int y) {
 		_goal = kGoalZone;
 		_zone = target.zone;
 		// Looking and talking need no walk from inside the zone; a plain walk still goes where clicked
-		if (_action != kNoVerb && isHeroInZone()) {
-			hero->stopWalking();
+		if (_action != kNoVerb && isParkerInZone()) {
+			parker->stopWalking();
 			arriveInZone();
 			return;
 		}
@@ -267,37 +323,37 @@ void PointClick::handleClick(int x, int y) {
 		jumpToExit();
 }
 
-// Puts the hero where the walk to the way out would have ended, and the next tick pushes on from there
+// Puts Parker where the walk to the way out would have ended, and the next tick pushes on from there
 void PointClick::jumpToExit() {
 	if (_legs.empty())
 		return;
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 	const Common::Point &spot = _legs.back();
-	hero->stopWalking();
-	hero->_x = spot.x;
-	hero->_y = spot.y;
+	parker->stopWalking();
+	parker->_x = spot.x;
+	parker->_y = spot.y;
 	_nextLeg = _legs.size();
 	_walkDest = spot;
 }
 
 // How well a spot serves the click, smaller being better, or -1 if not at all
 int PointClick::rateSpot(const Common::Point &pos) const {
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 
 	if (_goal == kGoalItem) {
-		const Common::Point old(hero->_x, hero->_y);
-		hero->_x = pos.x;
-		hero->_y = pos.y;
+		const Common::Point old(parker->_x, parker->_y);
+		parker->_x = pos.x;
+		parker->_y = pos.y;
 		const bool seen = directionSeeingItem() != 0;
-		hero->_x = old.x;
-		hero->_y = old.y;
+		parker->_x = old.x;
+		parker->_y = old.y;
 		// Preferably just below it
 		return seen ? ABS(pos.x - _itemPos.x) + ABS(pos.y - (_itemPos.y + 30)) : -1;
 	}
 
 	if (_goal == kGoalCharacter) {
 		Actor *other = _vm->_actors->getActor(_actorIndex);
-		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		const Common::Rect box(pos.x - parker->_deltaX, pos.y - parker->_deltaY, pos.x + parker->_deltaX, pos.y);
 		if (!_vm->rectCompare(box, other->getProximityRect(kTalkRange, kTalkRange)))
 			return -1;
 		// Preferably beside it or just in front
@@ -305,7 +361,7 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 	}
 
 	if (_goal == kGoalZone) {
-		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		const Common::Rect box(pos.x - parker->_deltaX, pos.y - parker->_deltaY, pos.x + parker->_deltaX, pos.y);
 		if (!_vm->rectCompare(_zone, box))
 			return -1;
 	}
@@ -313,12 +369,12 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 	return ABS(pos.x - _clickPos.x) + ABS(pos.y - _clickPos.y);
 }
 
-// Finds the best spot the hero can reach and starts towards it
+// Finds the best spot Parker can reach and starts towards it
 bool PointClick::planWalk() {
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 	Pathfinding path(_vm->_scene, _vm->_actors);
 
-	// What serves the click is looked for on the grid through the hero first, then on grids a pixel off it and with
+	// What serves the click is looked for on the grid through Parker first, then on grids a pixel off it and with
 	// no room to spare, for a strip of floor too narrow for the first. Only a click that needs a particular
 	// spot is worth the extra searches
 	static const Common::Point kShifts[] = { Common::Point(0, 0), Common::Point(0, 1), Common::Point(1, 0), Common::Point(1, 1) };
@@ -330,11 +386,11 @@ bool PointClick::planWalk() {
 			// Nowhere serves, so just come as close to the click as possible
 			_goal = kGoalWalk;
 			_action = kNoVerb;
-			path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
+			path.search(Common::Point(parker->_x, parker->_y), parker->_deltaX, parker->_deltaY);
 		}
 		for (int attempt = 0; attempt < (pass == 0 ? attempts : 1) && best < 0; attempt++) {
 			if (pass == 0)
-				path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY, kShifts[attempt % 4], attempt >= 4);
+				path.search(Common::Point(parker->_x, parker->_y), parker->_deltaX, parker->_deltaY, kShifts[attempt % 4], attempt >= 4);
 			for (int i = 0; i < path.getSpotCount(); i++) {
 				int rating = rateSpot(path.getSpot(i));
 				// Doing something at a spot is not worth setting a door or the like off on the way. A plain walk
@@ -353,7 +409,7 @@ bool PointClick::planWalk() {
 		return false;
 
 	path.getLegs(best, _legs);
-	// Should the search not get away from where the hero stands, the game's own walking may
+	// Should the search not get away from where Parker stands, the game's own walking may
 	if (path.getSpotCount() <= 1) {
 		_legs.clear();
 		Common::Point dest = _clickPos;
@@ -367,7 +423,7 @@ bool PointClick::planWalk() {
 	_nextLeg = 0;
 	if (!walkNextLeg()) {
 		// Already there: the next tick finishes the job
-		_walkDest = Common::Point(hero->_x, hero->_y);
+		_walkDest = Common::Point(parker->_x, parker->_y);
 	}
 	return true;
 }
@@ -381,10 +437,10 @@ bool PointClick::walkNextLeg() {
 	return false;
 }
 
-// Ends a walk, still doing what was asked if the hero got far enough
+// Ends a walk, still doing what was asked if Parker got far enough
 void PointClick::giveUp() {
 	_vm->_actors->getActor(0)->stopWalking();
-	if (_goal == kGoalZone && isHeroInZone())
+	if (_goal == kGoalZone && isParkerInZone())
 		arriveInZone();
 	else if (_goal == kGoalCharacter && _vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange))
 		arriveAtCharacter();
@@ -404,6 +460,7 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 		targets.push_back(target);
 	};
 
+	const Scene *scene = _vm->_scene;
 	auto addZone = [&](int kind, int action, Icon icon) {
 		const ScriptZone *zone = findZone(x, y, kind);
 		if (!zone)
@@ -443,6 +500,13 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 		target.icon = kIconTalk;
 		add(target);
 	}
+	// Parker himself holds what he carries. The Lovecraft Museum has no inventory
+	if (_vm->getGameID() != GID_MUSEUM && scene->getCharacterBounds(0).contains(x, y)) {
+		Target target;
+		target.action = GuiCommandBar::kCBAInventory;
+		target.icon = kIconBag;
+		add(target);
+	}
 	addZone(ScriptZone::kTalk, GuiCommandBar::kCBAVerbTalk, kIconTalk);
 	addExit(0);
 	addZone(kDoorKind, kNoVerb, kIconExit);
@@ -454,6 +518,51 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 	}
 	addExit(kExitMargin);
 	addZone(ScriptZone::kOther, kNoVerb, kIconWalk);
+}
+
+bool PointClick::getUseTarget(int x, int y, Target &target) const {
+	// A stand-here zone traced on purpose is where the scripts take the item, so it comes before what is
+	// merely looked at there
+	const ScriptZone *standZone = findZone(x, y, ScriptZone::kOther, true);
+	if (!standZone)
+		standZone = findZone(x, y, kDoorKind, true);
+	Common::Rect standRect;
+	if (standZone) {
+		standRect = standZone->rect;
+	} else {
+		// A script may look at where Parker stands only once the item is being used, so the zone is not
+		// there to be found yet; the traced shape alone gives it
+		int foundArea = 0;
+		for (uint i = 0; i < hotspotTables().areas.size(); i++) {
+			const HotspotArea &h = hotspotTables().areas[i];
+			if (!h.shapeCount || (h.kind != ScriptZone::kOther && h.kind != kDoorKind) || h.module != _vm->getCurrentModule() ||
+				h.scene != _vm->getCurrentScene())
+				continue;
+			const int area = shapesHit(h.firstShape, h.shapeCount, x, y);
+			if (area >= 0 && (standRect.isEmpty() || area < foundArea)) {
+				standRect = Common::Rect(h.x1, h.y1, h.x2, h.y2);
+				foundArea = area;
+			}
+		}
+	}
+	if (!standRect.isEmpty()) {
+		target = Target();
+		target.isZone = true;
+		target.zone = standRect;
+		target.action = GuiCommandBar::kCBAUseItem;
+		target.icon = kIconWalk;
+		return true;
+	}
+	TargetList targets;
+	getTargets(x, y, targets);
+	for (uint i = 0; i < targets.size(); i++) {
+		if (targets[i].exitDirection || targets[i].action == GuiCommandBar::kCBAInventory)
+			continue;
+		target = targets[i];
+		target.action = GuiCommandBar::kCBAUseItem;
+		return true;
+	}
+	return false;
 }
 
 PointClick::Target PointClick::chooseTarget(int x, int y) {
@@ -470,11 +579,11 @@ PointClick::Target PointClick::chooseTarget(int x, int y) {
 	return _choice < _hotspot.size() ? _hotspot[_choice] : Target();
 }
 
-bool PointClick::isHeroInZone() const {
+bool PointClick::isParkerInZone() const {
 	return _vm->isPlayerInZone(_zone.left, _zone.top, _zone.right, _zone.bottom);
 }
 
-// A turn or the end of a walk shows from the next animation update. A room script that turns the hero before
+// A turn or the end of a walk shows from the next animation update. A room script that turns Parker before
 // that, even the way he already faces, would cancel it and leave him walking on the spot, so the action waits
 bool PointClick::isPoseChanging() const {
 	return _vm->_actors->getActor(0)->_status == 1;
@@ -512,55 +621,55 @@ void PointClick::arriveInZone() {
 }
 
 bool PointClick::isStuck() {
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 	if (++_stuckTicks < kStuckTicks)
 		return false;
-	// An obstacle can leave the hero turning on the spot, so look at the ground covered, not at each step
-	const bool stuck = ABS(hero->_x - _lastPos.x) <= 3 && ABS(hero->_y - _lastPos.y) <= 3;
-	_lastPos = Common::Point(hero->_x, hero->_y);
+	// An obstacle can leave Parker turning on the spot, so look at the ground covered, not at each step
+	const bool stuck = ABS(parker->_x - _lastPos.x) <= 3 && ABS(parker->_y - _lastPos.y) <= 3;
+	_lastPos = Common::Point(parker->_x, parker->_y);
 	_stuckTicks = 0;
 	return stuck;
 }
 
 bool PointClick::walkTo(int x, int y) {
-	Actor *hero = _vm->_actors->getActor(0);
+	Actor *parker = _vm->_actors->getActor(0);
 	_ticks = 0;
 	_stuckTicks = 0;
-	_lastPos = Common::Point(hero->_x, hero->_y);
+	_lastPos = Common::Point(parker->_x, parker->_y);
 	// Asking for a walk that turns out to need none would cancel the change back to the standing pose
 	// that an earlier leg's end has asked for
-	const int status = hero->_status;
-	if (!hero->startWalkToXY(x, y)) {
-		hero->_status = status;
+	const int status = parker->_status;
+	if (!parker->startWalkToXY(x, y)) {
+		parker->_status = status;
 		return false;
 	}
-	_walkDest = Common::Point(hero->_walkDestX, hero->_walkDestY);
+	_walkDest = Common::Point(parker->_walkDestX, parker->_walkDestY);
 	return true;
 }
 
 // The direction to face so that the item is in the line of sight, 0 if none
 int PointClick::directionSeeingItem() const {
-	Actor *hero = _vm->_actors->getActor(0);
-	const int dx = _itemPos.x - hero->_x, dy = _itemPos.y - (hero->_y - 20);
+	Actor *parker = _vm->_actors->getActor(0);
+	const int dx = _itemPos.x - parker->_x, dy = _itemPos.y - (parker->_y - 20);
 	const int horizontal = dx > 0 ? 2 : 4, vertical = dy > 0 ? 3 : 1;
 	const bool wide = ABS(dx) > ABS(dy);
-	const int directions[] = { wide ? horizontal : vertical, wide ? vertical : horizontal, hero->_direction };
+	const int directions[] = { wide ? horizontal : vertical, wide ? vertical : horizontal, parker->_direction };
 
-	const int oldDirection = hero->_direction;
+	const int oldDirection = parker->_direction;
 	int found = 0;
 	for (int i = 0; i < ARRAYSIZE(directions) && !found; i++) {
-		hero->_direction = directions[i];
-		SceneItem *item = _vm->_scene->getSceneItemAt(hero->calcSightRect(0, 50));
+		parker->_direction = directions[i];
+		SceneItem *item = _vm->_scene->getSceneItemAt(parker->calcSightRect(0, 50));
 		if (item && item->itemIndex == _itemIndex)
 			found = directions[i];
 	}
-	hero->_direction = oldDirection;
+	parker->_direction = oldDirection;
 	return found;
 }
 
 void PointClick::actOnItem(int direction) {
-	Actor *hero = _vm->_actors->getActor(0);
-	hero->setDirection(direction);
+	Actor *parker = _vm->_actors->getActor(0);
+	parker->setDirection(direction);
 	if (isPoseChanging())
 		return;
 	applyAction();
@@ -579,21 +688,32 @@ void PointClick::applyAction() {
 	case GuiCommandBar::kCBAVerbLook:
 		_vm->_verbs.requestLook();
 		break;
+	case GuiCommandBar::kCBAUseItem:
+		if (_heldItem >= 0) {
+			_repeatItem = _heldItem;
+			_repeatTicks = kRepeatTicks;
+			_moduleNumber = _vm->getCurrentModule();
+			_sceneNumber = _vm->getCurrentScene();
+			_vm->_inventory.selectItem(_heldItem);
+			dropItem();
+		}
+		_vm->useCurrentInventoryItem();
+		break;
 	default:
 		break;
 	}
 }
 
 void PointClick::faceClick() {
-	Actor *hero = _vm->_actors->getActor(0);
-	const int dx = _clickPos.x - hero->_x, dy = _clickPos.y - hero->_y;
-	// A click on the spot where the hero ends up says nothing about where to look
+	Actor *parker = _vm->_actors->getActor(0);
+	const int dx = _clickPos.x - parker->_x, dy = _clickPos.y - parker->_y;
+	// A click on the spot where Parker ends up says nothing about where to look
 	if (ABS(dx) <= 8 && ABS(dy) <= 8)
 		return;
 	if (ABS(dx) > ABS(dy))
-		hero->setDirection(dx > 0 ? 2 : 4);
+		parker->setDirection(dx > 0 ? 2 : 4);
 	else
-		hero->setDirection(dy > 0 ? 3 : 1);
+		parker->setDirection(dy > 0 ? 3 : 1);
 }
 
 bool PointClick::isChoosing() const {
