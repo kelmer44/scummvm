@@ -36,13 +36,16 @@ struct ScriptZone;
 static const int kDoorKind = 4;
 
 // Optional true point and click interface on top of the original one. A left click walks the hero to the spot
-// clicked, or does the action there, if any
+// clicked, or does the action there, if any. Where more than one thing can be done at a point, a right click
+// goes through them; elsewhere it does nothing.
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
+	// Whether the hero is free to be told what to do, so that the right button picks among actions
+	bool isChoosing() const;
 
 private:
 	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
@@ -61,6 +64,11 @@ private:
 		// The verb to apply there, as a verb bar entry
 		int action = -1;
 		Icon icon = kIconNone;
+
+		bool operator==(const Target &other) const {
+			return isItem == other.isItem && itemIndex == other.itemIndex && actorIndex == other.actorIndex &&
+				exitDirection == other.exitDirection && isZone == other.isZone && zone == other.zone && icon == other.icon;
+		}
 	};
 	typedef Common::Array<Target> TargetList;
 
@@ -76,6 +84,9 @@ private:
 	Common::Point _clickPos;
 	Common::Rect _zone;
 	int _actorIndex;
+	// The hotspot last pointed at and which of its actions is chosen
+	TargetList _hotspot;
+	uint _choice;
 	int _exitDirection;
 	// When and where the last click was, to tell a double click
 	uint32 _lastClickTime;
