@@ -707,7 +707,8 @@ void CometEngine::handleKeyInput() {
 		_input->waitForKeys();
 		break;
 	default:
-		if (_input->getKeyCode() == Common::KEYCODE_TAB || _input->rightButton()) {
+		// With point and click the right button changes the verb, and Tab still opens the bar
+		if (_input->getKeyCode() == Common::KEYCODE_TAB || (_input->rightButton() && !_pointClick)) {
 			_gui->run(kGuiCommandBar);
 		}
 		break;
@@ -1134,8 +1135,12 @@ void CometEngine::cometMainLoop() {
 			}
 		} else if (isKeyInputEnabled()) {
 			handleKeyInput();
-		} else if ((_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton()) && _talkText->isActive()) {
+		} else if (_talkText->isActive() && (_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton() ||
+			(_pointClick && _input->takeRightClick()))) {
 			_talkText->stopText();
+			// clear click after closing text so it doesnt trigger an action
+			if (_pointClick)
+				_input->clearClicks();
 		}
 
 		if (shouldQuit())
@@ -1173,7 +1178,8 @@ void CometEngine::museumMainLoop() {
 		_input->handleEvents();
 		if (isKeyInputEnabled()) {
 			handleKeyInput();
-		} else if ((_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton()) && _talkText->isActive()) {
+		} else if (_talkText->isActive() && (_input->getKeyCode() == Common::KEYCODE_RETURN || _input->rightButton() ||
+			(_pointClick && _input->takeRightClick()))) {
 			_talkText->stopText();
 		}
 		if (shouldQuit())

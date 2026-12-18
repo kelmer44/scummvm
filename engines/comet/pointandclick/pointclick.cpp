@@ -86,7 +86,7 @@ static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _choice(0), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
 	useBuiltInHotspots();
 	reset();
 }
@@ -108,6 +108,7 @@ void PointClick::reset() {
 int PointClick::update() {
 	Common::Point click;
 	const bool clicked = _vm->_input->takeClick(click);
+	const bool rightClicked = _vm->_input->takeRightClick();
 	Actor *hero = _vm->_actors->getActor(0);
 
 	// Scene changes, text, menus and scripted movement end whatever was asked for
@@ -120,6 +121,13 @@ int PointClick::update() {
 			hero->stopWalking();
 		reset();
 		return 0;
+	}
+
+	if (rightClicked) {
+		const int x = _vm->_input->getMouseX(), y = _vm->_input->getMouseY();
+		chooseTarget(x, y);
+		if (_hotspot.size() > 1)
+			_choice = (_choice + 1) % _hotspot.size();
 	}
 
 	if (clicked)
@@ -451,7 +459,15 @@ void PointClick::getTargets(int x, int y, TargetList &targets) const {
 PointClick::Target PointClick::chooseTarget(int x, int y) {
 	TargetList targets;
 	getTargets(x, y, targets);
-	return targets.empty() ? Target() : targets[0];
+
+	bool same = targets.size() == _hotspot.size();
+	for (uint i = 0; same && i < targets.size(); i++)
+		same = targets[i] == _hotspot[i];
+	if (!same) {
+		_hotspot = targets;
+		_choice = 0;
+	}
+	return _choice < _hotspot.size() ? _hotspot[_choice] : Target();
 }
 
 bool PointClick::isHeroInZone() const {
@@ -578,6 +594,10 @@ void PointClick::faceClick() {
 		hero->setDirection(dx > 0 ? 2 : 4);
 	else
 		hero->setDirection(dy > 0 ? 3 : 1);
+}
+
+bool PointClick::isChoosing() const {
+	return _vm->isKeyInputEnabled() && _vm->_input->getBlockedInput() != 0x0F;
 }
 
 // Whether a point is inside a traced shape, its outline included

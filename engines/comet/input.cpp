@@ -307,7 +307,8 @@ bool Input::isButtonPressed() {
 	// In the demos Return is not an action key
 	if (_vm->isFloppy())
 		return (!_vm->isDemo() && _lastKey == Common::KEYCODE_RETURN) || (_spaceDown && !isCurrentArrowKeyDirectionBlocked() && !_vm->_dialog->isRunning());
-	return _returnLatched || _leftButton || _rightButton;
+	// With point and click the right button cycles between available actions
+	return _returnLatched || _leftButton || (_rightButton && !(_vm->_pointClick && _vm->_pointClick->isChoosing()));
 }
 
 int Input::getWalkDirection() {
