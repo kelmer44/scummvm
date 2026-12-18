@@ -12,6 +12,7 @@ MODULE_OBJS = \
 	inventory.o \
 	metaengine.o \
 	music.o \
+	pointandclick/pathfinding.o \
 	resource.o \
 	resourcemgr.o \
 	saveload.o \
