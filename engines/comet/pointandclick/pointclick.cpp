@@ -83,13 +83,15 @@ static const int kRepeatWait = 50;
 // A second click this soon and this close to the first is a double click
 static const uint32 kDoubleClickTime = 400;
 static const int kDoubleClickDistance = 8;
+// How long a click stands in for an arrow key
+static const int kSteerTicks = 4;
 static const int kNoVerb = GuiCommandBar::kCBANone;
 // The area around a character from which the scripts let Parker talk to it
 static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1), _repeatItem(-1), _repeatTicks(0) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _heldItem(-1), _inventoryRequested(false), _choice(0), _lastClickTime(0), _steerBits(0), _steerTicks(0), _moduleNumber(-1), _sceneNumber(-1), _repeatItem(-1), _repeatTicks(0) {
 	useBuiltInHotspots();
 	reset();
 }
@@ -172,6 +174,14 @@ int PointClick::update() {
 
 	if (clicked)
 		handleClick(click.x, click.y);
+
+	if (_steerTicks > 0) {
+		_steerTicks--;
+		if (parker->_status == 2 && !(_vm->_input->getBlockedInput() & _steerBits))
+			_vm->_input->pressArrow(_steerBits);
+		else
+			_steerTicks = 0;
+	}
 
 	if (_goal == kGoalNone)
 		return 0;
@@ -256,6 +266,10 @@ void PointClick::handleClick(int x, int y) {
 	const bool again = _goal == kGoalExit && now - _lastClickTime <= kDoubleClickTime &&
 		ABS(x - _lastClickPos.x) <= kDoubleClickDistance && ABS(y - _lastClickPos.y) <= kDoubleClickDistance;
 	const int previousExit = _exitDirection;
+	// Parker held in a pose by a script, on a ladder say, is moved by the arrow keys alone
+	// Occasionally scripts only accept key presses so we have to simulate that
+	// mainly in the stairs in the pharmacy and arlington's house
+	const bool posed = parker->_status == 2 && !(parker->_walkStatus & 3);
 	_lastClickTime = now;
 	_lastClickPos = Common::Point(x, y);
 
@@ -278,6 +292,11 @@ void PointClick::handleClick(int x, int y) {
 		}
 	}
 	_action = target.action;
+
+	if (posed && _heldItem < 0 && !target.isItem && !target.actorIndex && _action != GuiCommandBar::kCBAInventory) {
+		steer(_vm->_input->getMouseCursorDirection());
+		return;
+	}
 
 	if (_action == GuiCommandBar::kCBAInventory) {
 		parker->stopWalking();
@@ -321,6 +340,16 @@ void PointClick::handleClick(int x, int y) {
 		reset();
 	else if (again && _goal == kGoalExit && _exitDirection == previousExit)
 		jumpToExit();
+}
+
+// What holding the mouse button down in that direction did in the original
+void PointClick::steer(int cursorDirection) {
+	static const int kArrowBits[5] = { 0, 1, 8, 2, 4 };
+	reset();
+	if (cursorDirection < 1 || cursorDirection > 4)
+		return;
+	_steerBits = kArrowBits[cursorDirection];
+	_steerTicks = kSteerTicks;
 }
 
 // Puts Parker where the walk to the way out would have ended, and the next tick pushes on from there
