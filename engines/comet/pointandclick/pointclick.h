@@ -39,12 +39,25 @@ struct ScriptZone;
 // another scene
 static const int kDoorKind = 4;
 
+struct TracedHotspot {
+	// A ScriptZone::Kind, -1 for an item, or -2 for an exit
+	int kind;
+	int itemIndex;
+	// The script zone, or the box of the item
+	Common::Rect target;
+	// Whether it can be pointed at now
+	bool active;
+	int firstShape, shapeCount;
+};
+
 // Optional true point and click interface on top of the original one. A left click walks Parker to the spot
 // clicked, or does the action there, if any. Where more than one thing can be done at a point, a right click
 // goes through them; elsewhere it does nothing.
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
+	static void getTracedHotspots(const CometEngine *vm, Common::Array<TracedHotspot> &hotspots);
+	static void drawDebugHotspots(CometEngine *vm);
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
