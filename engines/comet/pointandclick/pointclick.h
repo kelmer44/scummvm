@@ -28,9 +28,15 @@
 namespace Comet {
 
 class CometEngine;
+struct SceneItem;
+struct ScriptZone;
+
+// The kind of a traced area standing for a door: a walk-into or a wait-for-the-hero zone whose script goes on to
+// another scene
+static const int kDoorKind = 4;
 
 // Optional true point and click interface on top of the original one. A left click walks the hero to the spot
-// clicked, or out through an exit when one is clicked.
+// clicked, or does the action there, if any
 class PointClick {
 public:
 	PointClick(CometEngine *vm);
@@ -39,14 +45,37 @@ public:
 	int update();
 
 private:
-	enum Goal { kGoalNone, kGoalWalk, kGoalExit };
+	enum Goal { kGoalNone, kGoalWalk, kGoalItem, kGoalExit, kGoalZone, kGoalCharacter };
+	enum Icon { kIconNone, kIconTalk, kIconGet, kIconLook, kIconWalk, kIconExit };
+
+	// One thing a click at a point can do
+	struct Target {
+		// The item, its place and whether there is one
+		bool isItem = false;
+		int itemIndex = -1;
+		Common::Point itemPos;
+		int actorIndex = 0;
+		int exitDirection = 0;
+		bool isZone = false;
+		Common::Rect zone;
+		// The verb to apply there, as a verb bar entry
+		int action = -1;
+		Icon icon = kIconNone;
+	};
+	typedef Common::Array<Target> TargetList;
 
 	CometEngine *_vm;
 	Goal _goal;
 	// Where the hero was told to go. Actor can adjust the destination, so this is read back
 	// from the hero. It tells our walk from one a script started, which has another destination
 	Common::Point _walkDest;
+	Common::Point _itemPos;
+	int _itemIndex;
+	// The verb to apply when the current walk ends, as a verb bar entry
+	int _action;
 	Common::Point _clickPos;
+	Common::Rect _zone;
+	int _actorIndex;
 	int _exitDirection;
 	// When and where the last click was, to tell a double click
 	uint32 _lastClickTime;
@@ -64,13 +93,28 @@ private:
 
 	void handleClick(int x, int y);
 	void jumpToExit();
+	void getTargets(int x, int y, TargetList &targets) const;
+	// What a click at a point does
+	Target chooseTarget(int x, int y);
+	void applyAction();
+	void faceClick();
 	bool walkTo(int x, int y);
 	bool isStuck();
 	bool planWalk();
 	int rateSpot(const Common::Point &pos) const;
 	bool walkNextLeg();
 	void giveUp();
+	int directionSeeingItem() const;
+	void actOnItem(int direction);
+	const SceneItem *findItem(int x, int y) const;
 	int findExit(int x, int y, int margin) const;
+	// The smallest zone of a kind pointed at, or null
+	const ScriptZone *findZone(int x, int y, int kind, bool tracedOnly = false) const;
+	bool isHeroInZone() const;
+	void arriveInZone();
+	bool isPoseChanging() const;
+	int findCharacter(int x, int y) const;
+	void arriveAtCharacter();
 };
 
 } // End of namespace Comet
