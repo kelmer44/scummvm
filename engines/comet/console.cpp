@@ -24,7 +24,9 @@
 #include "comet/comet.h"
 #include "comet/console.h"
 #include "comet/input.h"
+#include "comet/pointandclick/pointclick.h"
 #include "comet/resource.h"
+#include "comet/scene.h"
 #include "comet/talktext.h"
 
 namespace Comet {
@@ -32,6 +34,7 @@ namespace Comet {
 bool debugRectangles;
 bool debugWalkBoxes;
 bool debugZones;
+bool debugHotspots;
 bool debugShowActorNum;
 bool debugTestPuzzle;
 bool debugPuzzleCheat;
@@ -40,6 +43,7 @@ CometConsole::CometConsole(CometEngine *vm) : GUI::Debugger(), _vm(vm) {
 	registerCmd("toggleRects", WRAP_METHOD(CometConsole, Cmd_ToggleDebugRectangles));
 	registerCmd("walkBoxes", WRAP_METHOD(CometConsole, Cmd_ToggleWalkBoxes));
 	registerCmd("zones", WRAP_METHOD(CometConsole, Cmd_ToggleZones));
+	registerCmd("hotspots", WRAP_METHOD(CometConsole, Cmd_ToggleHotspots));
 	registerCmd("showActorNum", WRAP_METHOD(CometConsole, Cmd_ShowActorNum));
 	registerCmd("module", WRAP_METHOD(CometConsole, Cmd_Module));
 	registerCmd("scene", WRAP_METHOD(CometConsole, Cmd_Scene));
@@ -54,6 +58,7 @@ CometConsole::CometConsole(CometEngine *vm) : GUI::Debugger(), _vm(vm) {
 	debugRectangles = false;
 	debugWalkBoxes = false;
 	debugZones = false;
+	debugHotspots = false;
 	debugShowActorNum = false;
 	debugTestPuzzle = false;
 	debugPuzzleCheat = false;
@@ -77,6 +82,26 @@ bool CometConsole::Cmd_ToggleDebugRectangles(int argc, const char **argv) {
 bool CometConsole::Cmd_ToggleZones(int argc, const char **argv) {
 	debugZones = !debugZones;
 	debugPrintf("Script zones: %s\n", debugZones ? "Enabled" : "Disabled");
+	return true;
+}
+
+bool CometConsole::Cmd_ToggleHotspots(int argc, const char **argv) {
+	debugHotspots = !debugHotspots;
+	debugPrintf("Traced hotspots: %s\n", debugHotspots ? "Enabled" : "Disabled");
+	if (!debugHotspots)
+		return true;
+
+	Common::Array<TracedHotspot> hotspots;
+	PointClick::getTracedHotspots(_vm, hotspots);
+	debugPrintf("This room has %d traced hotspots\n", (int)hotspots.size());
+	for (uint i = 0; i < hotspots.size(); i++) {
+		const TracedHotspot &h = hotspots[i];
+		const char *kind = h.kind == kDoorKind ? "door" : h.kind == ScriptZone::kLook ? "look zone" : h.kind == ScriptZone::kTalk ? "talk zone" : "walk zone";
+		const Common::String name = h.kind == -2 ? Common::String::format("exit to %d/%d", h.itemIndex / 100, h.itemIndex % 100) :
+			h.kind < 0 ? Common::String::format("item %d", h.itemIndex) : Common::String(kind);
+		debugPrintf("%3d: %-9s %d,%d-%d,%d, %d shape(s)%s\n", i + 1, name.c_str(), h.target.left, h.target.top,
+			h.target.right, h.target.bottom, h.shapeCount, h.active ? "" : " (not active now)");
+	}
 	return true;
 }
 
