@@ -25,6 +25,10 @@
 #include "common/array.h"
 #include "common/rect.h"
 
+namespace Graphics {
+struct Surface;
+}
+
 namespace Comet {
 
 class CometEngine;
@@ -44,6 +48,8 @@ public:
 	void reset();
 	// Called once per game tick; returns a walk direction to hold for this tick, or 0
 	int update();
+	// Shows what a click would do as the cursor; false if there is nothing to show
+	bool setHoverCursor();
 	// Inventory item becomes the cursor
 	void holdItem(int itemIndex) { _heldItem = itemIndex; }
 	void dropItem() { _heldItem = -1; }
@@ -91,6 +97,7 @@ private:
 	// The hotspot last pointed at and which of its actions is chosen
 	TargetList _hotspot;
 	uint _choice;
+	bool _cursorShown;
 	int _heldItem;
 	bool _inventoryRequested;
 	int _exitDirection;
@@ -138,6 +145,18 @@ private:
 	bool isPoseChanging() const;
 	int findCharacter(int x, int y) const;
 	void arriveAtCharacter();
+	// the icon in the cursor moves if closer to the edges
+	enum CursorSide { kSideLeft = 1, kSideAbove = 2, kSideCount = 4 };
+	struct CursorLayout {
+		Common::Point arrow, picture;
+		int width, height;
+	};
+	int getCursorSide() const;
+	CursorLayout getCursorLayout(int side, int pictureWidth, int pictureHeight) const;
+	void showCursor(Icon icon);
+	Graphics::Surface *createPicture(Icon icon) const;
+	// The held item as the cursor, with the arrow where it can be used
+	void showItemCursor(bool onTarget);
 	// What the held item would be used on at a point; false if nothing is there
 	bool getUseTarget(int x, int y, Target &target) const;
 };

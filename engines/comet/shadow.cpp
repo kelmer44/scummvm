@@ -543,7 +543,7 @@ void CometEngine::updateMouseCursor() {
 		setMouseCursor(6);
 	} else if (_input->getBlockedInput() == 0x0F) {
 		setMouseCursor(5);
-	} else {
+	} else if (!_pointClick || !_pointClick->setHoverCursor()) {
 		switch (_input->getMouseCursorDirection()) {
 		case 1:
 			setMouseCursor(0);
