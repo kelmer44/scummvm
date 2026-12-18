@@ -110,6 +110,8 @@ protected:
 };
 
 Graphics::Surface *decompressAnimationCel(const byte *celData, int width, int height);
+// The arrow cursor of the original game, to build cursors on. The caller frees the surface
+Graphics::Surface *createSystemCursorSurface();
 
 } // End of namespace Comet
 
