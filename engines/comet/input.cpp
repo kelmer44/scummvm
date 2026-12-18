@@ -25,6 +25,7 @@
 #include "comet/comet.h"
 #include "comet/dialog.h"
 #include "comet/input.h"
+#include "comet/pointandclick/pointclick.h"
 #include "comet/talktext.h"
 
 namespace Comet {
@@ -328,7 +329,8 @@ void Input::updateArrowDirection() {
 		} else if (keyWalkDirection != 0) {
 			_mouseCursorDirection = keyWalkDirection;
 		}
-		_mouseWalking = _leftButton;
+		// With point and click, holding the button no longer steers
+		_mouseWalking = _leftButton && !_vm->_pointClick;
 		if (_mouseWalking && _mouseCursorDirection >= 1 && _mouseCursorDirection <= 4) {
 			_arrowDirection = kCursorDirectionToKeyDirections[_mouseCursorDirection];
 		}

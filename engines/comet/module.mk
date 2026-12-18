@@ -13,6 +13,7 @@ MODULE_OBJS = \
 	metaengine.o \
 	music.o \
 	pointandclick/pathfinding.o \
+	pointandclick/pointclick.o \
 	resource.o \
 	resourcemgr.o \
 	saveload.o \

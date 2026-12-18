@@ -35,6 +35,7 @@
 #include "comet/input.h"
 #include "comet/music.h"
 #include "comet/pacing.h"
+#include "comet/pointandclick/pointclick.h"
 #include "comet/resource.h"
 #include "comet/resourcemgr.h"
 #include "comet/scene.h"
@@ -61,6 +62,7 @@ CometEngine::CometEngine(OSystem *syst, const CometGameDescription *gameDesc) : 
 	_res = 0;
 	_textReader = 0;
 	_gui = 0;
+	_pointClick = 0;
 	_soundResource = 0;
 
 	_tempScreen = 0;
@@ -198,6 +200,9 @@ Common::Error CometEngine::run() {
 	// Default values
 	ConfMan.registerDefault("text_speed", 1);
 	ConfMan.registerDefault("point_and_click", false);
+	// The floppy version has no mouse support, so also no support for point and click
+	if (!isFloppy() && !isDemo() && ConfMan.getBool("point_and_click"))
+		_pointClick = new PointClick(this);
 	ConfMan.registerDefault("game_speed", pacingDefaultGameSpeed(isFloppy()));
 	_gameSpeed = CLIP(ConfMan.getInt("game_speed"), 0, 15);
 
@@ -321,6 +326,7 @@ Common::Error CometEngine::run() {
 	}
 
 	delete _talkText;
+	delete _pointClick;
 	delete _input;
 	delete _systemMouseCursor;
 
