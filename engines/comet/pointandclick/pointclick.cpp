@@ -22,6 +22,7 @@
 #include "comet/pointandclick/pointclick.h"
 #include "comet/actor.h"
 #include "comet/comet.h"
+#include "comet/comet_gui.h"
 #include "comet/input.h"
 #include "comet/pointandclick/pathfinding.h"
 #include "comet/pointandclick/pointclick_hotspots.h"
@@ -29,6 +30,10 @@
 #include "common/system.h"
 
 namespace Comet {
+
+static bool isDoorZone(const ScriptZone &zone) {
+	return zone.kind == ScriptZone::kOther || zone.kind == ScriptZone::kTrigger;
+}
 
 // The traced shapes in use
 struct HotspotTables {
@@ -75,16 +80,22 @@ static const int kMaxExitTicks = 40;
 // A second click this soon and this close to the first is a double click
 static const uint32 kDoubleClickTime = 400;
 static const int kDoubleClickDistance = 8;
+static const int kNoVerb = GuiCommandBar::kCBANone;
+// The area around a character from which the scripts let the hero talk to it
+static const int kTalkRange = 40;
 // How close to an exit a click still counts, where nothing else is there
 static const int kExitMargin = 10;
 
-PointClick::PointClick(CometEngine *vm) : _vm(vm), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
+PointClick::PointClick(CometEngine *vm) : _vm(vm), _action(kNoVerb), _lastClickTime(0), _moduleNumber(-1), _sceneNumber(-1) {
 	useBuiltInHotspots();
 	reset();
 }
 
 void PointClick::reset() {
 	_goal = kGoalNone;
+	_itemIndex = -1;
+	_actorIndex = 0;
+	_action = kNoVerb;
 	_exitDirection = 0;
 	_exitTicks = 0;
 	_legs.clear();
@@ -149,14 +160,40 @@ int PointClick::update() {
 		return 0;
 
 	// The walk has ended
-	if (_goal == kGoalExit) {
+	switch (_goal) {
+	case kGoalItem: {
+		const int direction = directionSeeingItem();
+		if (direction)
+			actOnItem(direction);
+		else
+			reset();
+		break;
+	}
+	case kGoalExit:
 		// Only push on if the walk got there; otherwise the direction would lead somewhere else
 		if (ABS(hero->_x - _walkDest.x) <= 16 && ABS(hero->_y - _walkDest.y) <= 16 && ++_exitTicks <= kMaxExitTicks) {
 			_walkDest = Common::Point(hero->_x, hero->_y);
 			return _exitDirection;
 		}
+		reset();
+		break;
+	case kGoalZone:
+		giveUp();
+		return 0;
+	case kGoalCharacter:
+		// The character may have walked off meanwhile
+		if (!_vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange) && ++_replans <= kMaxReplans && planWalk())
+			return 0;
+		giveUp();
+		return 0;
+	default:
+		if (_action != kNoVerb) {
+			faceClick();
+			applyAction();
+		}
+		reset();
+		break;
 	}
-	reset();
 	return 0;
 }
 
@@ -180,11 +217,41 @@ void PointClick::handleClick(int x, int y) {
 	_moduleNumber = _vm->getCurrentModule();
 	_sceneNumber = _vm->getCurrentScene();
 
-	// An exit is pointed at by its own marker, and by the margin around it where nothing nearer is
-	_exitDirection = findExit(x, y, 0);
-	if (!_exitDirection)
-		_exitDirection = findExit(x, y, kExitMargin);
-	_goal = _exitDirection ? kGoalExit : kGoalWalk;
+	Target target = chooseTarget(x, y);
+	_action = target.action;
+
+	if (target.isItem) {
+		_goal = kGoalItem;
+		_itemIndex = target.itemIndex;
+		_itemPos = target.itemPos;
+		const int direction = directionSeeingItem();
+		if (direction) {
+			// Already within sight of it
+			hero->stopWalking();
+			actOnItem(direction);
+			return;
+		}
+	} else if (target.actorIndex) {
+		_goal = kGoalCharacter;
+		_actorIndex = target.actorIndex;
+		if (_vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange)) {
+			hero->stopWalking();
+			arriveAtCharacter();
+			return;
+		}
+	} else if (target.isZone) {
+		_goal = kGoalZone;
+		_zone = target.zone;
+		// Looking and talking need no walk from inside the zone; a plain walk still goes where clicked
+		if (_action != kNoVerb && isHeroInZone()) {
+			hero->stopWalking();
+			arriveInZone();
+			return;
+		}
+	} else {
+		_exitDirection = target.exitDirection;
+		_goal = _exitDirection ? kGoalExit : kGoalWalk;
+	}
 
 	if (!planWalk())
 		reset();
@@ -205,8 +272,36 @@ void PointClick::jumpToExit() {
 	_walkDest = spot;
 }
 
-// How well a spot serves the click, smaller being better
+// How well a spot serves the click, smaller being better, or -1 if not at all
 int PointClick::rateSpot(const Common::Point &pos) const {
+	Actor *hero = _vm->_actors->getActor(0);
+
+	if (_goal == kGoalItem) {
+		const Common::Point old(hero->_x, hero->_y);
+		hero->_x = pos.x;
+		hero->_y = pos.y;
+		const bool seen = directionSeeingItem() != 0;
+		hero->_x = old.x;
+		hero->_y = old.y;
+		// Preferably just below it
+		return seen ? ABS(pos.x - _itemPos.x) + ABS(pos.y - (_itemPos.y + 30)) : -1;
+	}
+
+	if (_goal == kGoalCharacter) {
+		Actor *other = _vm->_actors->getActor(_actorIndex);
+		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		if (!_vm->rectCompare(box, other->getProximityRect(kTalkRange, kTalkRange)))
+			return -1;
+		// Preferably beside it or just in front
+		return ABS(pos.x - other->_x) + ABS(pos.y - (other->_y + 4));
+	}
+
+	if (_goal == kGoalZone) {
+		const Common::Rect box(pos.x - hero->_deltaX, pos.y - hero->_deltaY, pos.x + hero->_deltaX, pos.y);
+		if (!_vm->rectCompare(_zone, box))
+			return -1;
+	}
+
 	return ABS(pos.x - _clickPos.x) + ABS(pos.y - _clickPos.y);
 }
 
@@ -214,15 +309,36 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 bool PointClick::planWalk() {
 	Actor *hero = _vm->_actors->getActor(0);
 	Pathfinding path(_vm->_scene, _vm->_actors);
-	path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
 
-	// The spots come nearest first, which settles equal ratings
+	// What serves the click is looked for on the grid through the hero first, then on grids a pixel off it and with
+	// no room to spare, for a strip of floor too narrow for the first. Only a click that needs a particular
+	// spot is worth the extra searches
+	static const Common::Point kShifts[] = { Common::Point(0, 0), Common::Point(0, 1), Common::Point(1, 0), Common::Point(1, 1) };
+	const bool needsSpot = _goal == kGoalZone || _goal == kGoalItem || _goal == kGoalCharacter;
+	const int attempts = needsSpot ? 8 : 1;
 	int best = -1, bestRating = 0;
-	for (int i = 0; i < path.getSpotCount(); i++) {
-		const int rating = rateSpot(path.getSpot(i));
-		if (best < 0 || rating < bestRating) {
-			best = i;
-			bestRating = rating;
+	for (int pass = 0; pass < 2 && best < 0; pass++) {
+		if (pass == 1) {
+			// Nowhere serves, so just come as close to the click as possible
+			_goal = kGoalWalk;
+			_action = kNoVerb;
+			path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY);
+		}
+		for (int attempt = 0; attempt < (pass == 0 ? attempts : 1) && best < 0; attempt++) {
+			if (pass == 0)
+				path.search(Common::Point(hero->_x, hero->_y), hero->_deltaX, hero->_deltaY, kShifts[attempt % 4], attempt >= 4);
+			for (int i = 0; i < path.getSpotCount(); i++) {
+				int rating = rateSpot(path.getSpot(i));
+				// Doing something at a spot is not worth setting a door or the like off on the way. A plain walk
+				// goes where the click was
+				if (rating >= 0 && _goal != kGoalWalk && _goal != kGoalExit)
+					rating += path.getTriggerCount(i) * 1000;
+				// The spots come nearest first, which settles equal ratings
+				if (rating >= 0 && (best < 0 || rating < bestRating)) {
+					best = i;
+					bestRating = rating;
+				}
+			}
 		}
 	}
 	if (best < 0)
@@ -232,7 +348,13 @@ bool PointClick::planWalk() {
 	// Should the search not get away from where the hero stands, the game's own walking may
 	if (path.getSpotCount() <= 1) {
 		_legs.clear();
-		_legs.push_back(_clickPos);
+		Common::Point dest = _clickPos;
+		// A traced hotspot is away from its zone, so head for the zone and not for what was clicked
+		if (_goal == kGoalZone) {
+			dest.x = CLIP(dest.x, _zone.left, _zone.right);
+			dest.y = CLIP(dest.y, _zone.top, _zone.bottom);
+		}
+		_legs.push_back(dest);
 	}
 	_nextLeg = 0;
 	if (!walkNextLeg()) {
@@ -251,9 +373,125 @@ bool PointClick::walkNextLeg() {
 	return false;
 }
 
-// Ends a walk that does not get anywhere
+// Ends a walk, still doing what was asked if the hero got far enough
 void PointClick::giveUp() {
 	_vm->_actors->getActor(0)->stopWalking();
+	if (_goal == kGoalZone && isHeroInZone())
+		arriveInZone();
+	else if (_goal == kGoalCharacter && _vm->isActorNearActor(0, _actorIndex, kTalkRange, kTalkRange))
+		arriveAtCharacter();
+	else
+		reset();
+}
+
+// Everything a click at a point can do, the first being what it does unless another is chosen
+void PointClick::getTargets(int x, int y, TargetList &targets) const {
+	targets.clear();
+
+	// Each action is offered once, from the first thing found that takes it
+	auto add = [&targets](const Target &target) {
+		for (uint i = 0; i < targets.size(); i++)
+			if (targets[i].icon == target.icon)
+				return;
+		targets.push_back(target);
+	};
+
+	auto addZone = [&](int kind, int action, Icon icon) {
+		const ScriptZone *zone = findZone(x, y, kind);
+		if (!zone)
+			return;
+		Target target;
+		target.isZone = true;
+		target.zone = zone->rect;
+		target.action = action;
+		target.icon = icon;
+		add(target);
+	};
+	auto addExit = [&](int margin) {
+		Target target;
+		target.exitDirection = findExit(x, y, margin);
+		target.icon = kIconExit;
+		if (target.exitDirection)
+			add(target);
+	};
+
+	Target item;
+	const SceneItem *sceneItem = findItem(x, y);
+	if (sceneItem) {
+		item.isItem = true;
+		item.itemIndex = sceneItem->itemIndex;
+		item.itemPos = Common::Point(sceneItem->x, sceneItem->y);
+		item.action = GuiCommandBar::kCBAVerbGet;
+		item.icon = kIconGet;
+		add(item);
+	}
+
+	// Talking comes before looking
+	const int actorIndex = findCharacter(x, y);
+	if (actorIndex) {
+		Target target;
+		target.actorIndex = actorIndex;
+		target.action = GuiCommandBar::kCBAVerbTalk;
+		target.icon = kIconTalk;
+		add(target);
+	}
+	addZone(ScriptZone::kTalk, GuiCommandBar::kCBAVerbTalk, kIconTalk);
+	addExit(0);
+	addZone(kDoorKind, kNoVerb, kIconExit);
+	addZone(ScriptZone::kLook, GuiCommandBar::kCBAVerbLook, kIconLook);
+	if (sceneItem) {
+		item.action = GuiCommandBar::kCBAVerbLook;
+		item.icon = kIconLook;
+		add(item);
+	}
+	addExit(kExitMargin);
+	addZone(ScriptZone::kOther, kNoVerb, kIconWalk);
+}
+
+PointClick::Target PointClick::chooseTarget(int x, int y) {
+	TargetList targets;
+	getTargets(x, y, targets);
+	return targets.empty() ? Target() : targets[0];
+}
+
+bool PointClick::isHeroInZone() const {
+	return _vm->isPlayerInZone(_zone.left, _zone.top, _zone.right, _zone.bottom);
+}
+
+// A turn or the end of a walk shows from the next animation update. A room script that turns the hero before
+// that, even the way he already faces, would cancel it and leave him walking on the spot, so the action waits
+bool PointClick::isPoseChanging() const {
+	return _vm->_actors->getActor(0)->_status == 1;
+}
+
+void PointClick::arriveAtCharacter() {
+	const Actor *other = _vm->_actors->getActor(_actorIndex);
+	_clickPos = Common::Point(other->_x, other->_y);
+	faceClick();
+	if (isPoseChanging())
+		return;
+	applyAction();
+	reset();
+}
+
+int PointClick::findCharacter(int x, int y) const {
+	int found = 0;
+	for (int i = 1; i < Scene::kMaxCharacters; i++) {
+		// The nearest one to the front where several overlap
+		if (_vm->_scene->getCharacterBounds(i).contains(x, y) && _vm->_scene->isTalkActor(i) &&
+			(!found || _vm->_actors->getActor(i)->_y > _vm->_actors->getActor(found)->_y))
+			found = i;
+	}
+	return found;
+}
+
+void PointClick::arriveInZone() {
+	if (_action != kNoVerb) {
+		faceClick();
+		if (isPoseChanging())
+			return;
+		applyAction();
+	}
 	reset();
 }
 
@@ -282,6 +520,64 @@ bool PointClick::walkTo(int x, int y) {
 	}
 	_walkDest = Common::Point(hero->_walkDestX, hero->_walkDestY);
 	return true;
+}
+
+// The direction to face so that the item is in the line of sight, 0 if none
+int PointClick::directionSeeingItem() const {
+	Actor *hero = _vm->_actors->getActor(0);
+	const int dx = _itemPos.x - hero->_x, dy = _itemPos.y - (hero->_y - 20);
+	const int horizontal = dx > 0 ? 2 : 4, vertical = dy > 0 ? 3 : 1;
+	const bool wide = ABS(dx) > ABS(dy);
+	const int directions[] = { wide ? horizontal : vertical, wide ? vertical : horizontal, hero->_direction };
+
+	const int oldDirection = hero->_direction;
+	int found = 0;
+	for (int i = 0; i < ARRAYSIZE(directions) && !found; i++) {
+		hero->_direction = directions[i];
+		SceneItem *item = _vm->_scene->getSceneItemAt(hero->calcSightRect(0, 50));
+		if (item && item->itemIndex == _itemIndex)
+			found = directions[i];
+	}
+	hero->_direction = oldDirection;
+	return found;
+}
+
+void PointClick::actOnItem(int direction) {
+	Actor *hero = _vm->_actors->getActor(0);
+	hero->setDirection(direction);
+	if (isPoseChanging())
+		return;
+	applyAction();
+	_goal = kGoalNone;
+}
+
+// The same requests as the verb bar, so the scripts see them too
+void PointClick::applyAction() {
+	switch (_action) {
+	case GuiCommandBar::kCBAVerbTalk:
+		_vm->_verbs.requestTalk();
+		break;
+	case GuiCommandBar::kCBAVerbGet:
+		_vm->_verbs.requestGet();
+		break;
+	case GuiCommandBar::kCBAVerbLook:
+		_vm->_verbs.requestLook();
+		break;
+	default:
+		break;
+	}
+}
+
+void PointClick::faceClick() {
+	Actor *hero = _vm->_actors->getActor(0);
+	const int dx = _clickPos.x - hero->_x, dy = _clickPos.y - hero->_y;
+	// A click on the spot where the hero ends up says nothing about where to look
+	if (ABS(dx) <= 8 && ABS(dy) <= 8)
+		return;
+	if (ABS(dx) > ABS(dy))
+		hero->setDirection(dx > 0 ? 2 : 4);
+	else
+		hero->setDirection(dy > 0 ? 3 : 1);
 }
 
 // Whether a point is inside a traced shape, its outline included
@@ -319,6 +615,10 @@ static int shapesHit(int firstShape, int shapeCount, int x, int y) {
 	return -1;
 }
 
+static bool isTracedZone(const HotspotArea &traced, int kind, const Common::Rect &r) {
+	return traced.kind == kind && traced.x1 == r.left && traced.y1 == r.top && traced.x2 == r.right && traced.y2 == r.bottom;
+}
+
 // The direction of the way out at a point. An exit with traced shapes is pointed at by those, and by its own
 // marker and the margin around it otherwise
 int PointClick::findExit(int x, int y, int margin) const {
@@ -346,6 +646,79 @@ int PointClick::findExit(int x, int y, int margin) const {
 			return exit.directionIndex;
 	}
 	return 0;
+}
+
+static bool isTracedItem(const HotspotItem &traced, const SceneItem &item) {
+	return traced.itemIndex == item.itemIndex && traced.x == item.x && traced.y == item.y;
+}
+
+// An item or zone with traced shapes is pointed at by those, and by its own rectangle otherwise
+const SceneItem *PointClick::findItem(int x, int y) const {
+	const Common::Array<SceneItem> &items = _vm->_scene->getSceneItems();
+	for (uint i = 0; i < items.size(); i++) {
+		const SceneItem &item = items[i];
+		if (!item.active)
+			continue;
+		const HotspotItem *traced = nullptr;
+		for (uint j = 0; j < hotspotTables().items.size() && !traced; j++) {
+			const HotspotItem &h = hotspotTables().items[j];
+			if (h.shapeCount && h.module == _vm->getCurrentModule() && h.scene == _vm->getCurrentScene() &&
+				isTracedItem(h, item))
+				traced = &h;
+		}
+		const bool hit = traced ? shapesHit(traced->firstShape, traced->shapeCount, x, y) >= 0 :
+			_vm->rectCompare(Common::Rect(x - 2, y - 2, x + 2, y + 2), Common::Rect(item.x - 8, item.y - 8, item.x + 8, item.y + 8));
+		if (hit)
+			return &item;
+	}
+	return nullptr;
+}
+
+const ScriptZone *PointClick::findZone(int x, int y, int kind, bool tracedOnly) const {
+	const Scene *scene = _vm->_scene;
+	const Common::Array<ScriptZone> &zones = scene->getScriptZones();
+	const ScriptZone *found = nullptr;
+	int foundArea = 0;
+	for (uint i = 0; i < zones.size(); i++) {
+		const ScriptZone &zone = zones[i];
+		const Common::Rect &r = zone.rect;
+		if (!scene->isZoneCurrent(zone) || (kind == kDoorKind ? !isDoorZone(zone) : zone.kind != kind))
+			continue;
+		// A door is pointed at by its traced shapes only, and no longer as the plain zone
+		bool tracedDoor = false;
+		for (uint j = 0; j < hotspotTables().areas.size() && !tracedDoor; j++)
+			tracedDoor = hotspotTables().areas[j].shapeCount && hotspotTables().areas[j].kind == kDoorKind && hotspotTables().areas[j].module == _vm->getCurrentModule() &&
+				hotspotTables().areas[j].scene == _vm->getCurrentScene() && isTracedZone(hotspotTables().areas[j], kDoorKind, r);
+		if (kind == kDoorKind ? !tracedDoor : tracedDoor)
+			continue;
+
+		const HotspotArea *traced = nullptr;
+		for (uint j = 0; j < hotspotTables().areas.size() && !traced; j++) {
+			const HotspotArea &h = hotspotTables().areas[j];
+			if (h.shapeCount && h.module == _vm->getCurrentModule() && h.scene == _vm->getCurrentScene() &&
+				isTracedZone(h, kind, r))
+				traced = &h;
+		}
+
+		if (tracedOnly && !traced)
+			continue;
+
+		int area;
+		if (traced) {
+			area = shapesHit(traced->firstShape, traced->shapeCount, x, y);
+		} else {
+			// The edges belong to the zone, as in the scripts' own test. A zone covering the whole room is no
+			// place to point at, and would leave nowhere to simply walk
+			const bool wholeRoom = r.width() >= 300 && r.height() >= 190;
+			area = wholeRoom || x < r.left || x > r.right || y < r.top || y > r.bottom ? -1 :
+				(r.right - r.left + 1) * (r.bottom - r.top + 1);
+		}
+		if (area >= 0 && (!found || area < foundArea)) {
+			found = &zone;
+			foundArea = area;
+		}
+	}
+	return found;
 }
 
 } // End of namespace Comet
