@@ -516,7 +516,12 @@ int PointClick::rateSpot(const Common::Point &pos) const {
 		if (!_vm->rectCompare(box, other->getProximityRect(kTalkRange, kTalkRange)))
 			return -1;
 		// Preferably beside it or just in front
-		return ABS(pos.x - other->_x) + ABS(pos.y - (other->_y + 4));
+		int rating = ABS(pos.x - other->_x) + ABS(pos.y - (other->_y + 4));
+		// A script that answers by walking Parker up or down his own column would send him through a character
+		// standing right in line with him and never get past, so such spots are a last resort
+		if (ABS(pos.x - other->_x) <= parker->_deltaX + other->_deltaX + 2)
+			rating += 500;
+		return rating;
 	}
 
 	if (_goal == kGoalZone) {
